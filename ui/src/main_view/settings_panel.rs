@@ -24,7 +24,6 @@ use gpui_kit::component::{
     v_flex, Disableable as _, IconName, Sizable as _,
 };
 
-use rustshell_core::settings::StartupAction;
 use rustshell_core::theme::default_terminal_font;
 
 use crate::theme::to_hsla as hex;
@@ -1439,103 +1438,21 @@ impl MainView {
                 )
         };
 
-        // 窗口（F-8）：启动行为。
-        let window_page = {
-            SettingPage::new(page_title("窗口", "Window"))
-                // 页图标：设置侧栏里每页都有一枚（终端/AI/Agent/快捷键/连接/通知），
-                // 窗口页此前是唯一的例外 —— 侧栏里独它一行没有图标，看着像少画了什么。
-                //
-                // 取的是全量目录 `gpui_kit::assets::IconName`（`gpui_kit::component::IconName`
-                // 只是「默认组件图标」那个子集，里面没有窗口类图标）。
-                //
-                // 必须是**本仓 `shell/assets/icons/` 里真有的**那一枚：本仓的
-                // `AppAssets` 对图标**没有回退**，名字写对、`path()` 也解析得出，
-                // 但 svg 不在目录里就静默留白（`test_support::every_icon_the_ui_asks_for_is_shipped`
-                // 正是为这一课立的）。`app-window.svg` 本仓没有，所以取
-                // `window-restore`（一个带框的窗口，本仓已随包）。
-                .icon(gpui_kit::assets::IconName::WindowRestore)
-                .description(t("启动程序时的行为。"))
-                // 启动动作（2026-09-28 新增参数 + 面板控件）。
-                //
-                // 此前启动路径**写死**为打开命令面板：这不是「终端软件」，而是
-                // 「命令面板启动器」。新装用户点开图标看到一片深色空面板 + 光标，
-                // 既没有 shell 也没有任何提示 —— 产品定位漂移的典型症状。
-                //
-                // 面板只摆 [LocalShell, CommandPalette, Nothing] 三档：
-                // `RestoreSession` 不在其中，它是 [`session_restore`] 那套
-                // 「要不要恢复、问不问」的另一种说法，摆在一起会让人以为要配两次
-                //（同 `StartupAction::panel_options` 的口径）。
-                .group({
-                    let me_get = me.clone();
-                    let me_set = me.clone();
-                    SettingGroup::new().item(
-                        SettingItem::new(
-                            t("启动时打开"),
-                            SettingField::dropdown(
-                                StartupAction::panel_options()
-                                    .iter()
-                                    .map(|a| {
-                                        let (zh, en) = a.labels();
-                                        let name = if rustshell_core::i18n::is_en() {
-                                            SharedString::from(en)
-                                        } else {
-                                            SharedString::from(zh)
-                                        };
-                                        (SharedString::from(a.key()), name)
-                                    })
-                                    .collect::<Vec<_>>(),
-                                move |cx: &App| {
-                                    SharedString::from(me_get.read(cx).settings.startup_action.key())
-                                },
-                                move |val: SharedString, cx: &mut App| {
-                                    let action = StartupAction::from_key(val.as_ref());
-                                    me_set.update(cx, |m, cx| {
-                                        m.settings.startup_action = action;
-                                        cx.notify();
-                                    });
-                                },
-                            )
-                            // 「重置」回到**默认档**（2026-11-05 起是「什么也不做」）：
-                            // 与 `StartupAction::default()` 必须同源，否则点重置会把
-                            // 用户改回一个连默认值都不认得的档位。
-                            .default_value(SharedString::from(StartupAction::default().key())),
-                        )
-                        .description(t(
-                            "打开软件后直接进入什么。默认什么都不做 —— 窗口里列出可一键连接的机器；也可以改成直接开本地终端或命令面板。",
-                        )),
-                    )
-                })
-            // F-9 会话恢复的**面板控件**已于 2026-09-28 按用户要求撤下。
-            //
-            // 2026-09-29 进一步：用户要求「取消恢复上次会话功能」，启动**不再自动**
-            // 弹「恢复上次会话？」框、也不再按档位自动重建标签；恢复改由命令面板
-            // 「恢复上次会话」手动触发（`RestoreLastSession` → `layout_restore_now`）。
-            //
-            // 为什么撤：`startup_action` 里已经有一档 `RestoreSession`，
-            // 面板上再摆一个「启动时会话恢复：询问/自动/不恢复」，
-            // 同一个启动行为要用户在两处各配一次，而且两处的措辞还互相
-            // 解释不了（「启动时打开：恢复上次会话」+「启动时会话恢复：询问」
-            // 到底会不会弹框？）。留一处口径就够；而现在连「自动」这一处也没了。
-            //
-            // 设置值本身**保留**：老用户的 `session_restore` 不迁移、不重置，
-            // 只是不再驱动启动行为。删掉字段会是数据兼容事故
-            //（反序列化丢值 → 下次启动静默变成默认的「询问」）。
-        };
+        // 「窗口」页已于 2026-12-02 按用户要求整页撤下（唯一的一项「启动时打开」
+        // 也随之撤下）。`settings.startup_action` 字段**保留**：它还决定启动行为，
+        // 只是不再有界面入口（新装用户走 `StartupAction::default()` = 什么也不做）。
 
         // 页装配：连接提到第一位；性能并入「终端设置」。
         Settings::new("settings-panel")
             // 对话框 940px 宽，侧栏收到 180px 起，字段列才有余量
             .sidebar_width(px(180.))
             .sidebar_size_range(px(150.)..px(262.))
-            // 页序：连接 → 窗口 → 终端 → AI 助手 → Agent → 通知 → 快捷键 → 关于。
-            // 窗口在前：它是「这台机器上长什么样」，与连接/终端这类
-            // 「跟远端打交道」的页分开。
+            // 页序：连接 → 终端 → AI 助手 → Agent → 通知 → 快捷键 → 关于。
             // Agent 紧挨 AI 助手：两者读的是同一份 `ai_cfg`，agent 页只是把
             // 「AI 能不能动这台机器」的那几项独立出来（2026-09-22 用户要求归并）。
             // 关于殿后：版本 / 仓库 / 更新检查属于低频元信息，不占常驻视线。
             .pages(vec![
                 connections_io,
-                window_page,
                 terminal,
                 ai,
                 agent,
@@ -2162,7 +2079,6 @@ mod tests {
         let list = &list_tail[..list_tail.find("])").expect("页列表必须有结尾")];
         for name in [
             "connections_io",
-            "window_page",
             "terminal",
             "ai",
             "agent",
@@ -2175,6 +2091,11 @@ mod tests {
                 "`Settings::pages` 里少了 `{name}` 页（或在别处被顺手删掉了）。"
             );
         }
+        // 反向：「窗口」页已于 2026-12-02 按用户要求撤下，不许回来。
+        assert!(
+            !list.contains("window_page"),
+            "「窗口」设置页又回到 `Settings::pages` 里了 —— 用户已明确说不需要它"
+        );
 
         // Agent 页切片（切到 `let keybind = {`：**不能用注释当端点** ——
         // `production_source()` 会先剥掉注释，拿 `// 快捷键` 找位置会直接 panic）。

@@ -4679,16 +4679,17 @@ mod tests {
             );
         }
 
-        // ②b 启动动作必须**面板可改**，否则「默认打开本地终端」只是换了个
-        //     新的硬编码 —— 用户想回到命令面板只能手改 settings.json。
+        // ②b 「窗口」页已于 2026-12-02 按用户要求整页撤下（它唯一的一项是
+        //     「启动时打开」），所以面板里**不许**再有启动动作控件；
+        //     但 `settings.startup_action` 仍必须有人读 —— 否则就成了死配置。
         assert!(
-            panel.contains("settings.startup_action"),
-            "启动动作没有面板控件：默认值改了，用户却改不动（新的硬编码）。"
+            !panel.contains("settings.startup_action"),
+            "「窗口」页已撤，面板上不许再出现启动动作控件"
         );
+        let app = prod(include_str!("../../shell/src/app.rs"));
         assert!(
-            panel.contains("StartupAction::panel_options()"),
-            "启动动作下拉必须走 `panel_options()`：`RestoreSession` 不在面板里\
-             （它是「启动时会话恢复」那项的另一说法，摆一起会让人以为要配两次）。"
+            app.contains("ui_call_startup_action(settings.startup_action"),
+            "启动动作没有界面入口了，启动路径就必须仍然按它分派 —— 否则这个字段是死的"
         );
 
         // ③ 粘贴：两个引擎参数必须由**同一个** `PasteBehavior` 算出。

@@ -579,12 +579,6 @@ fn translate(zh: &'static str) -> &'static str {
         "字体、配色改动立即生效；编码改动对新建终端生效。" => {
             "Font and color changes apply instantly; encoding applies to new terminals."
         }
-        "启动时打开" => "Open on startup",
-        "打开软件后直接进入什么。默认什么都不做 —— 窗口里列出可一键连接的机器；也可以改成直接开本地终端或命令面板。" => {
-            "What opens when the app starts. By default nothing happens: the window \
-             lists your saved connections for one-click connect. You can also start a \
-             local shell or the command palette instead."
-        }
         "还没有保存的连接" => "No saved connections yet",
         "未分组" => "Ungrouped",
         // 连接分组：新建与改名共用同一个「分组名」对话框，入口都在连接树的右键菜单里
@@ -849,8 +843,6 @@ fn translate(zh: &'static str) -> &'static str {
         // ---- 窗口 ----
         // 2026-10-19：系统托盘整体移除（用户要求），关闭窗口一律退出。
         // 托盘相关词条（显示主窗口 / 退出 / 最小化到托盘 / 托盘状态……）随之删除。
-        "窗口" => "Window",
-        "启动程序时的行为。" => "What happens when the app starts.",
         // ---- 会话恢复（F-9，2026-09-24）----
         // 「恢复」与「不恢复」是提示框的两个按钮。
         //

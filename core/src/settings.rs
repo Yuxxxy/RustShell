@@ -481,7 +481,9 @@ impl Default for Settings {
             auto_reconnect: false,
             reconnect_max_retries: 3,
             reconnect_interval_secs: crate::reconnect::DEFAULT_INTERVAL_SECS,
-            sidebar_width: 240.0,
+            // 首次安装的默认宽度（2026-12-02 用户要求）：侧栏 350、AI 助手 500。
+            // 只影响**新装**（没有 settings.json）；老用户的持久化值原样读回。
+            sidebar_width: 350.0,
             sidebar_widths: std::collections::BTreeMap::new(),
             ai_chat_width: DEFAULT_AI_CHAT_WIDTH,
             ai_chat_open: false,
@@ -544,7 +546,8 @@ pub const SIDEBAR_WIDTH_MAX: f32 = 520.0;
 ///
 /// 下限比侧栏高：面板里是消息流 + 输入条 + 命令卡片，窄于 320px 时中文正文一行
 /// 只剩十几个字，读起来比滚动更累。
-pub const DEFAULT_AI_CHAT_WIDTH: f32 = 400.0;
+/// 首次安装时 AI 对话列的默认宽度（2026-12-02 用户要求 500；此前 400）。
+pub const DEFAULT_AI_CHAT_WIDTH: f32 = 500.0;
 pub const AI_CHAT_WIDTH_MIN: f32 = 320.0;
 pub const AI_CHAT_WIDTH_MAX: f32 = 720.0;
 
@@ -751,7 +754,9 @@ mod tests {
         }"#;
         let s: Settings = serde_json::from_str(legacy).expect("旧配置必须能反序列化");
         assert_eq!(s.terminal_font_family, "Consolas");
-        assert_eq!(s.sidebar_width, 240.0);
+        // 与 `Settings::default()` 同源：默认宽度是产品决定（2026-12-02 改为 350），
+        // 断言不该把它写死成第二个真值。
+        assert_eq!(s.sidebar_width, Settings::default().sidebar_width);
         assert!(
             s.sidebar_widths.is_empty(),
             "旧配置没有 `sidebar_widths`：应为空表，各面板统一走 `sidebar_width` 兜底"
@@ -870,8 +875,14 @@ mod tests {
         let mut s = Settings::default();
 
         // ① 没记过的面板 → 统一兜底（升级用户原来的宽度不会丢）
-        assert_eq!(s.sidebar_width_for("connections"), 240.0);
-        assert_eq!(s.sidebar_width_for("files"), 240.0);
+        assert_eq!(
+            s.sidebar_width_for("connections"),
+            Settings::default().sidebar_width
+        );
+        assert_eq!(
+            s.sidebar_width_for("files"),
+            Settings::default().sidebar_width
+        );
 
         s.sidebar_width = 300.0;
         assert_eq!(
@@ -920,7 +931,10 @@ mod tests {
         assert_eq!(back.sidebar_width_for("connections"), 210.0);
         assert_eq!(back.sidebar_width_for("tasks"), 380.0);
         // 未记过的面板仍走兜底
-        assert_eq!(back.sidebar_width_for("files"), 240.0);
+        assert_eq!(
+            back.sidebar_width_for("files"),
+            Settings::default().sidebar_width
+        );
     }
 
     /// AI 对话面板宽度钳制 + 默认收起。
