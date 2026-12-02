@@ -215,7 +215,7 @@ jobs:
       # 里的版本号直接当工具链版本装上。别改成两段式版本号 —— `1.99` 会被翻译成
       # 「N 个月前的 stable」。
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@1.100
         with:
           targets: ${{ matrix.rust_targets }}
 
