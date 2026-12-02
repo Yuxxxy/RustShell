@@ -30,12 +30,12 @@ jobs:
       # 版本号写在仓库根的 rust-toolchain.toml 里（本地与 CI 共用同一份），
       # 升级流程见那份文件的注释。
       #
-      # 这里用 `@1.99.1` 这个**版本 ref**（而不是 `@master` + toolchain 输入）：
+      # 这里用 `@1.100.1` 这个**版本 ref**（而不是 `@master` + toolchain 输入）：
       #   action 会把 ref 里的版本号直接当工具链版本装上，零歧义。反过来
       #   `@master` + `toolchain: 1.99` 会被当成「N 个月前的 stable」翻译 —— 两段式
       #   版本号有特殊语义，三段式才走「原样透传」。别把这处改成两段式。
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.99.1
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
 
