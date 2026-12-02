@@ -536,6 +536,12 @@ impl MainView {
                     Select::new(&self.io.fwd_form.conn_select)
                         .small()
                         .placeholder(t("选择连接"))
+                        // 菜单给足宽度和高度：下拉默认按控件宽度铺，而在对话框里
+                        // 控件宽度受表单列约束，连接名一长就被截成省略号 ——
+                        // 用户会读成「这里只能选到一台」。限高是为了让长列表
+                        // 在弹层里自己滚，不撑出对话框底边。
+                        .menu_width(px(300.))
+                        .menu_max_h(px(280.))
                         .w_full(),
                 ),
         );
@@ -775,6 +781,81 @@ mod tests {
         assert!(
             !c.contains("Input::new(input).w_full()"),
             "转发表单的输入框又回到默认 Medium 档了（比其它表单高 7.5px）"
+        );
+    }
+
+    /// 2026-12-02 用户要求「【所属连接】支持选择所有连接」。
+    ///
+    /// 判据用 `set_selected_value` 而不是读源码：它在**全量列表**里查位置，查不到就
+    /// 把选中项清成 `None` —— 所以「能选中第二台」同时证明了「列表里确实有第二台」。
+    #[gpui::test]
+    fn the_form_can_attach_the_rule_to_any_saved_connection(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        use rustshell_core::connections::ConnectionProfile;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use super::super::{AppShell, MainView};
+
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            crate::theme::apply_theme_mode(cx, rustshell_core::theme::ThemeMode::Dark);
+        });
+        let slot: Rc<RefCell<Option<gpui::Entity<MainView>>>> = Rc::new(RefCell::new(None));
+        let (_, vcx) = {
+            let slot = slot.clone();
+            cx.add_window_view(move |window, cx| {
+                let main = cx.new(|cx| MainView::new(window, cx));
+                *slot.borrow_mut() = Some(main.clone());
+                let shell = cx.new(|_| AppShell::new(main));
+                gpui_kit::component::Root::new(shell, window, cx)
+            })
+        };
+        vcx.run_until_parked();
+        let main = slot.borrow().clone().expect("MainView 未创建");
+
+        vcx.update(|_w, cx| {
+            main.update(cx, |m, cx| {
+                m.conn_store
+                    .profiles
+                    .push(ConnectionProfile::new("web-01", "10.0.0.11", "root"));
+                m.conn_store
+                    .profiles
+                    .push(ConnectionProfile::new("db-01", "10.0.0.21", "root"));
+                cx.notify();
+            })
+        });
+        vcx.run_until_parked();
+
+        let mut vcx_mut = vcx.clone();
+        main.update_in(&mut vcx_mut, |m, w, cx| {
+            m.open_forward_form("", None, w, cx);
+        });
+        vcx.run_until_parked();
+
+        // 改选第二台。注意值是 **profile id**（`ConnectionProfile::new` 自动生成的
+        // `c-…`），不是名字 —— 拿名字去比会永远查不到，那是本用例第一版的坑。
+        let db_id = vcx.update(|_w, cx| main.read(cx).conn_store.profiles[1].id.clone());
+        main.update_in(&mut vcx_mut, |m, w, cx| {
+            m.io.fwd_form.conn_select.update(cx, |s, cx| {
+                s.set_selected_value(&db_id, w, cx);
+            });
+        });
+        vcx.run_until_parked();
+
+        let picked = vcx.update(|_w, cx| {
+            main.read(cx)
+                .io
+                .fwd_form
+                .conn_select
+                .read(cx)
+                .selected_value()
+                .cloned()
+        });
+        assert_eq!(
+            picked,
+            Some(db_id),
+            "「所属连接」下拉里选不到第二台连接 —— 数据源不是整个连接库"
         );
     }
 
