@@ -13,7 +13,7 @@ use gpui_kit::component::{
     input::Input,
     list::ListItem,
     menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
-    tree::{Tree as TreeView, TreeEntry, TreeItem, TreeState},
+    tree::{Tree as TreeView, TreeEntry, TreeItem},
     v_flex, Icon, IconName, Sizable as _,
 };
 
@@ -715,7 +715,10 @@ fn tree_row_ctx_menu(
     entry: &TreeEntry,
     menu: PopupMenu,
     _w: &mut Window,
-    cx: &mut Context<TreeState>,
+    // gpui-component 0.12：`Tree::context_menu` 的回调跑在**弹层**上下文里，
+    // `Context` 也多了生命周期参数（`Context<'_, PopupMenu>`）—— 这里本来只读全局
+    // 快照（`try_global` 是 `App` 的方法），换成弹层上下文不影响任何逻辑。
+    cx: &mut Context<'_, PopupMenu>,
 ) -> PopupMenu {
     let id = entry.item().id.to_string();
     // 「上移 / 下移」的置灰依据：本条节点在**同级**里的（序号, 总数）。

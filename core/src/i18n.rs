@@ -114,6 +114,10 @@ fn translate(zh: &'static str) -> &'static str {
         "无密码" => "No password",
         // 名称框的 placeholder：名称留空时用主机地址顶上
         "留空则使用主机地址" => "Defaults to the host address",
+        // 连接表单的 placeholder（2026-12-02 用户要求「输入项增加 placeholder」）
+        "如 10.0.0.11 或 example.com" => "e.g. 10.0.0.11 or example.com",
+        "留空则使用已保存的密码" => "Leave empty to use the saved password",
+        "可选：备注只在本机保存" => "Optional; notes stay on this machine",
         "请先填写密码或私钥" => "Enter a password or a private key first",
         "测试线程异常结束" => "The connection test ended unexpectedly",
         // 认证方式（2026-10-21：改为单选框，密码与私钥不再同时占位）

@@ -1194,24 +1194,43 @@ impl MainView {
         let dlg_name = cx.new(|cx| {
             InputState::new(window, cx).placeholder(rustshell_core::i18n::t("留空则使用主机地址"))
         });
-        let dlg_host = cx.new(|cx| InputState::new(window, cx));
-        let dlg_port = cx.new(|cx| InputState::new(window, cx));
+        // 2026-12-02 用户要求「新增连接输入项增加 placeholder」：2026-10-21 那批
+        // 「标签已经在上面、占位符是噪音」的判断被推翻 —— 用户现在要的是
+        // **「这一格该填什么」的示例值**（尤其主机与私钥路径，光看标签不知道格式）。
+        let dlg_host = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(rustshell_core::i18n::t("如 10.0.0.11 或 example.com"))
+        });
+        let dlg_port = cx.new(|cx| InputState::new(window, cx).placeholder("22"));
         // 用户名默认 `root`（与 `open_connect_dialog` 的清空表同源）。
-        let dlg_user = cx.new(|cx| InputState::new(window, cx).default_value("root"));
+        let dlg_user = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value("root")
+                .placeholder("root")
+        });
         // 口令输入：**掩码显示**（2026-09-18 运行反馈「连接-编辑，密码需要 *** 展示」）。
         // `masked(true)` 只影响绘制，`value()` 仍回真实文本（见 gpui-base
         // `InputBaseState::value`：直接返回 `self.text`），所以「编辑时回填原口令、
         // 留空即不改口令」这条既有语义一字不变；变化只是编辑对话框不再把口令
         // 明文摊在屏幕上（此前打开编辑框 = 屏幕共享时口令被读走）。
-        let dlg_pass = cx.new(|cx| InputState::new(window, cx).masked(true));
+        let dlg_pass = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder(rustshell_core::i18n::t("留空则使用已保存的密码"))
+        });
         // 私钥路径（明文，不是口令）：`~/.ssh/id_ed25519` 这类路径要能一眼看全，
         // 掩码显示只会让人没法确认自己选的是哪把钥匙。
-        let dlg_key_path = cx.new(|cx| InputState::new(window, cx));
+        let dlg_key_path =
+            cx.new(|cx| InputState::new(window, cx).placeholder("~/.ssh/id_ed25519"));
         // 备注：官方多行 Textarea（`TextareaState` 自带的模式就是「多行纯文本」，
         // 不需要额外开关）。2026-10-21 用户要求「默认两行」：初值 2 行、随内容长到
         // 6 行 —— 备注是可选项，占三行会把「凭据」那一块推得离视口底部太近。
         // 占位符同样撤掉（与其余字段一致，标签已经在上面）。
-        let dlg_notes = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6));
+        let dlg_notes = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(2, 6)
+                .placeholder(rustshell_core::i18n::t("可选：备注只在本机保存"))
+        });
         // 代理（F-10）的四个输入框：与上面那批 dlg_* 同一条创建管线。
         // 口令掩码显示（与连接口令同一个处理）。
         // SFTP 标签页的远端路径框（2026-10-26）：**可编辑**，回车跳转。
@@ -5896,6 +5915,9 @@ mod tests {
             // 两帧之间没有用户输入，也没有任何状态变化。
             for _ in 0..2 {
                 vcx.update(|w, cx| {
+                    // 记忆里的坑：没被 notify 的视图会复用上一帧，复用帧里 `debug_bounds`
+                    // 拿到的是**旧几何**（甚至查不到新子树）。0.12 起必须显式 refresh。
+                    w.refresh();
                     w.draw(cx).clear(cx);
                 });
             }

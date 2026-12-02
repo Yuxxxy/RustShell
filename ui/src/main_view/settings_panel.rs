@@ -1618,11 +1618,12 @@ fn custom_palette_editor(me: &Entity<MainView>, cx: &mut App) -> AnyElement {
 
     // normal 0..8
     let mut g1 = h_flex().gap_3().flex_wrap().items_center();
-    for i in 0..8 {
+    // 1.100 的 clippy：索引循环改成按元素遍历（`needless_range_loop`）
+    for (i, color) in cur.normal.iter().enumerate() {
         g1 = g1.child(color_cell(
             &me.clone(),
             SharedString::from(format!("{i}")),
-            cur.normal[i],
+            *color,
             PaletteTarget::Normal(i),
             muted,
             border,
@@ -1642,11 +1643,11 @@ fn custom_palette_editor(me: &Entity<MainView>, cx: &mut App) -> AnyElement {
 
     // bright 0..8
     let mut g2 = h_flex().gap_3().flex_wrap().items_center();
-    for i in 0..8 {
+    for (i, color) in cur.bright.iter().enumerate() {
         g2 = g2.child(color_cell(
             &me.clone(),
             SharedString::from(format!("{}", i + 8)),
-            cur.bright[i],
+            *color,
             PaletteTarget::Bright(i),
             muted,
             border,

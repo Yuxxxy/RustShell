@@ -59,7 +59,7 @@ zmodem2 = "0.7.3"
 # 自检（缺清单的症状是 150% 缩放下整窗被 DWM 位图拉伸、糊成一片，且不报错）：
 #   python -c "print(open('target/debug/rustshell.exe','rb').read().count(b'PerMonitorV2'))"
 # 应当 ≥ 1。
-gpui-kit = { version = "0.9.1", features = ["gpui-fast", "syntect"] }
+gpui-kit = { version = "0.12.0", features = ["gpui-fast", "syntect"] }
 # 终端引擎（本仓自有 crate）
 rustshell-terminal = { path = "terminal" }
 

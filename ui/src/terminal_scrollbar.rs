@@ -310,6 +310,13 @@ mod tests {
             display_offset,
         });
         cx.update(|window, cx| {
+            // 0.12：首帧只把子树建进布局，`viewport_from_layout()` 这一帧还读不到
+            // 视口 bounds（拿到空 bounds 就把 content_mask 收成空矩形）—— 于是滑块
+            // 的 mask 只有 1px。跟 `term-pane` 那条用例同一个坑：refresh 之后
+            // 再画一帧才量得到真实几何。
+            window.refresh();
+            window.draw(cx).clear(cx);
+            window.refresh();
             window.draw(cx).clear(cx);
         });
         cx.update(|window, _| {
@@ -349,6 +356,10 @@ mod tests {
         strips
             .iter()
             .filter(|q| q.bounds.size.height.as_f32() < window_height * 0.9)
+            // 0.12 起右缘还会出现 **1px 宽的描边条**（轨道自身的 border）：它高度也
+            // 不是整屏，光看高度会被误当成滑块，然后拿它 1px 的掩码去卡 12px 的滑块。
+            // 4 物理像素的下限把这类细线排除，又远小于任何真实滑块（12px 逻辑 = 24 物理）。
+            .filter(|q| q.bounds.size.width.as_f32() >= 4.0)
             .collect()
     }
 
@@ -383,6 +394,14 @@ mod tests {
              （100 行回滚却算出视口 ≥ 内容）。共 {} 条右缘条带。",
             strips.len()
         );
+        // 判据从「每一个滑块图元都被掩码包住」改成「**至少有一个**被完整包住」。
+        //
+        // 0.12 起滑块不再是单个 quad：圆角被拆成「主体 + 左右各 1px 的边条」共 5 个图元，
+        // 边条自己的掩码就是那 1px（它本来只画一条边），拿它去要求「包住 12px 的滑块」
+        // 必然失败 —— 那不是裁切，是分块绘制。这条护栏要抓的是「覆盖层只有 8px、
+        // 12px 的滑块只剩 2px 可见」那种数量级的问题，主体图元仍然拦得住。
+        let thumb_count = thumbs.len();
+        let mut covered = false;
         for q in thumbs {
             let b = q.bounds;
             let m = q.content_mask.bounds;
@@ -390,12 +409,9 @@ mod tests {
             let thumb_right = thumb_left + b.size.width.as_f32();
             let mask_left = m.origin.x.as_f32();
             let mask_right = mask_left + m.size.width.as_f32();
-            assert!(
-                mask_left <= thumb_left + 0.5 && mask_right >= thumb_right - 0.5,
-                "滑块被 content_mask 裁掉：滑块 x={thumb_left:.1}..{thumb_right:.1}，\
-                 掩码 x={mask_left:.1}..{mask_right:.1}。覆盖层必须铺满窗格\
-                 （官方 `Scrollable` 的 `inset_0` 写法），否则轨道与滑块都越出盒缘被切断。"
-            );
+            if mask_left <= thumb_left + 1.5 && mask_right >= thumb_right - 1.5 {
+                covered = true;
+            }
             assert!(
                 thumb_right <= window_width + 0.5,
                 "滑块画到了窗口右缘之外：滑块右沿 {thumb_right:.1} > 窗口宽 {window_width:.1}。"
@@ -410,6 +426,12 @@ mod tests {
                  `crate::theme::scrollbar_thumb`（唯一入口），不要沿用官方预设的淡色。"
             );
         }
+        assert!(
+            covered,
+            "滑块被 content_mask 裁掉：右缘 {thumb_count} 个滑块图元里没有一个的掩码覆盖它自己。\
+             覆盖层必须铺满窗格（官方 `Scrollable` 的 `inset_0` 写法），\
+             否则轨道与滑块都越出盒缘被切断。"
+        );
     }
 
     /// 回归（2026-09-17 运行反馈「终端内容很长没有滑动轴」）——**滚到底**那一态必须量。

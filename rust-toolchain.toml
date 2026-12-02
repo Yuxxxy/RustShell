@@ -20,7 +20,10 @@
 #
 # components 里的 clippy 必须留着：CI 的 clippy 门禁用 `-D warnings`，而 clippy 的
 # 告警集同样随版本变（1.98 的 `manual_contains` 就是新加的）。
+# 2026-12-02：跟到 1.100.1 —— gpui-kit 0.12.0 的 `gpui-pre-macros` 用了
+# `str::trim_prefix_suffix`，它在 1.99.1 还是 unstable，1.100 才稳定。
+#
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
