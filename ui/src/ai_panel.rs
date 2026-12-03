@@ -72,20 +72,28 @@ const BODY_TEXT: f32 = 12.5;
 /// 官方输入框的**一行**高度（px）。
 ///
 /// 行高由组件库写死：`gpui-component/src/input/input.rs` 的
-/// `const LINE_HEIGHT: Rems = Rems(1.25)`，而本仓把 `rem_size` 收到 **15**
-/// （`crate::theme`：`Root` 每帧 `window.set_rem_size(cx.theme().font_size)`，
-/// 用户要求「比组件库默认的 16 小一号」）⇒ 一行 = 1.25 × 15 = 18.75px。
-const AI_LINE_H: f32 = 1.25 * 15.;
+/// 本仓的 rem 基准（px），与 `crate::theme` 里的 `theme.font_size` **同源**。
+///
+/// 下面几个常量是「把 rem 制的高度换算成 px」用的（输入条高度是显式 px），
+/// 而 `const` 读不到运行时主题 —— 所以基准只在这里写一份。
+/// **改全局字号（`theme.rs` 的 `theme.font_size`）必须同步改这里**，
+/// 否则 `ai_composer_shows_at_least_two_lines` 会红（它拿常量与实测对账）。
+const AI_REM: f32 = 14.;
+
+/// `const LINE_HEIGHT: Rems = Rems(1.25)`，而本仓把 `rem_size` 收到 **14**
+/// （`crate::theme`：`Root` 每帧 `window.set_rem_size(cx.theme().font_size)`）
+/// ⇒ 一行 = 1.25 × 14 = 17.5px。
+const AI_LINE_H: f32 = 1.25 * AI_REM;
 
 /// 工具行（思考开关 / 发送按钮）的高度（px）：发送按钮是官方 icon-only 的
 /// **Medium** 档 = `size_8()` = 2rem = 30px；思考开关的 `xsmall` 只有 1.25rem，
 /// 故取大者。
-const AI_TOOL_ROW_H: f32 = 2. * 15.;
+const AI_TOOL_ROW_H: f32 = 2. * AI_REM;
 
 /// 输入条上下「吃掉」的高度（px）：根 `pt_2 + pb_3`（0.5 + 0.75rem）、
 /// 内层容器 `p_2` 上下（0.5 × 2rem）、以及输入框与工具行之间的 `gap_2`（0.5rem），
 /// 合计 2.75rem = 41.25px。
-const AI_COMPOSER_CHROME_Y: f32 = 2.75 * 15.;
+const AI_COMPOSER_CHROME_Y: f32 = 2.75 * AI_REM;
 
 /// 输入条**下方那行提示**（`ai_hint`：未配置 / 已保存 / 已加入白名单…）占掉的高度（px）：
 /// 它挂在输入条的**兄弟位置**上（root 的 `gap_1` = 0.25rem = 3.75px），本身是一行
@@ -94,7 +102,7 @@ const AI_COMPOSER_CHROME_Y: f32 = 2.75 * 15.;
 /// 为什么要算进「下限」：`ai_hint` 全仓**只写不清**（见 `main_view/ai_actions.rs`），
 /// 也就是说一次「已保存」之后它会一直挂在那儿 —— 它跟输入框抢的是同一块面板高度。
 /// 不算进来的话，「拖到最小也还能看见两行」在真实使用里立刻不成立。
-const AI_HINT_ROW_H: f32 = 10.5 * 1.618 + 0.25 * 15.;
+const AI_HINT_ROW_H: f32 = 10.5 * 1.618 + 0.25 * AI_REM;
 
 /// 输入条里**不给输入框**的那部分固定高度（px）—— 唯一口径。
 ///

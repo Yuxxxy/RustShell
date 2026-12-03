@@ -328,14 +328,15 @@ pub fn render(m: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement 
             .items_center()
             .justify_between()
             .gap_2()
-            .px_3()
-            .py_2()
+            .px_2()
+            .py(px(5.))
             .border_b_1()
             .border_color(hex(t.border_subtle))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(hex(t.fg_muted))
+                    .text_size(px(12.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .text_color(hex(t.fg_secondary))
                     .child(rustshell_core::i18n::t("连接")),
             )
             // 外层 `div` 只为挂 `debug_selector`（宽高由内容决定，不改变布局）——
@@ -364,7 +365,9 @@ pub fn render(m: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement 
     // （「没有可搜的东西，输入框只是噪音」），于是新建/清空连接库之后整条搜索框凭空
     // 消失，用户以为功能被砍了。现在**常显** —— 位置固定才认得出这是搜索框；
     // 空库时它搜不到东西是自然的，但它的存在本身是「这里能搜」的唯一提示。
-    let mut head = h_flex().items_center().gap_2().px_3().pt_2().pb_1();
+    // 左右内边距跟标题行一起收到 8px（2026-12-03 用户要求「搜索框两边的空隙有点大」）；
+    // 上边距 8 → 6，让「标题 → 搜索 → 树」这条竖排更紧。
+    let mut head = h_flex().items_center().gap_2().px_2().pt(px(6.)).pb_1();
     // 点框外失焦：与快捷命令栏 / 文件地址栏同一口径（见
     // `main_view::blur_input_on_outside_click` 的说明）。
     // 失焦只放掉焦点，**筛选词留在框里**（它决定显示哪些行，与焦点无关）。

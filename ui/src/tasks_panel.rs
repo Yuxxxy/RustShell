@@ -61,14 +61,15 @@ pub fn render(m: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement 
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .px_3()
-                .py_2()
+                .px_2()
+                .py(px(5.))
                 .border_b_1()
                 .border_color(hex(t.border_subtle))
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .text_color(hex(t.fg_muted))
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(hex(t.fg_secondary))
                         .child(rustshell_core::i18n::t("定时任务")),
                 )
                 .child(

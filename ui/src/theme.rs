@@ -220,7 +220,10 @@ pub fn apply_theme_mode(cx: &mut App, mode: ThemeMode) {
     // 本文件与业务代码里**显式写死的 px 字号**不受影响（终端字号更是只认
     // `settings.terminal_font_size`），所以终端与手写的小号标签保持原样；
     // 窗口标题行按用户要求用显式 px 钉住不动（见 `MainView` 里 `TitleBar` 那处）。
-    theme.font_size = px(15.);
+    // 2026-12-03 用户反馈「这个分辨率下界面内字体有点大」：rem 基准 15 → 14。
+    // 只影响 rem 制（输入框、按钮、下拉这些官方组件）与手写的 `text_size(px(..))`
+    // **无关** —— 后者的字号在各自控件里定，动这里不会把它们变小。
+    theme.font_size = px(14.);
 
     // 用户要求：**全局去掉输入框聚焦后的外环阴影**。
     // 官方`Input::render`聚焦时会调`ThemeStyled::focus_ring_style(window, cx)`，
@@ -601,7 +604,9 @@ mod tests {
     /// 回归（2026-09-18 用户要求「终端默认字体大小为 12 号；除终端外全局较大字体
     /// 减小一号，比如 tab 栏标题、AI 输入栏、连接分组名称和连接名称；标题行不用动」）：
     /// **全局字号只有一个杠杆**（`theme.font_size`，官方 `Root` 每帧拿它做
-    /// `window.set_rem_size`），这里钉住「比组件库默认的 16 小一号」。
+    /// `window.set_rem_size`），这里钉住「比组件库默认的 16 小两档」。
+    ///
+    /// 2026-12-03：15 → 14（用户反馈「这个分辨率下界面内字体有点大」）。
     ///
     /// 组件库那侧的字号全是 rem（`text_sm()` = `rems(0.875)`），所以这一处一改，
     /// tab 标题、AI 输入框、按钮、菜单、对话框正文**同时**收一档；
@@ -615,8 +620,8 @@ mod tests {
                 let theme = Theme::global(cx);
                 assert_eq!(
                     theme.font_size,
-                    px(15.),
-                    "{mode:?} 主题下全局字号基准应为 15（组件库默认 16，收一档）"
+                    px(14.),
+                    "{mode:?} 主题下全局字号基准应为 14（组件库默认 16，收两档）"
                 );
                 // 终端字号**不受**它影响：终端只认 `settings.terminal_font_size`
                 // （见 `TerminalPaneConfig::font_size`）。

@@ -3829,9 +3829,14 @@ pub(in crate::main_view) mod tests {
             .debug_bounds("dlg-auth-segments")
             .expect("找不到认证方式的分段控件");
         let h: f32 = seg.size.height.into();
+        // 期望值跟着 `theme.font_size` 走（`h_6` = 1.5rem）：写死 22.5 会在基准
+        // 15 → 14 时假红（2026-12-03 就这么红过一次）。
+        let base =
+            vcx.update(|_w, cx| f32::from(gpui_kit::component::theme::Theme::global(cx).font_size));
         assert!(
-            (h - 22.5).abs() < 0.6,
-            "分段控件高度 {h}px，与 `.small()` 输入框的 22.5px 不一致"
+            (h - base * 1.5).abs() < 0.6,
+            "分段控件高度 {h}px，与 `.small()` 输入框的 {}px 不一致",
+            base * 1.5
         );
     }
 

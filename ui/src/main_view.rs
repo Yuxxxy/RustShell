@@ -3660,7 +3660,11 @@ mod tests {
                 .expect("找不到任务面板搜索框");
             b.size.height.into()
         };
-        let h15 = measure(vcx);
+        // 当前基准（`theme.font_size`）下的高度：不写死 22.5 —— 那个数字是
+        // 「基准 15」的产物，基准一动断言就假红（2026-12-03 基准 15 → 14 就红了一次）。
+        let base =
+            vcx.update(|_w, cx| f32::from(gpui_kit::component::theme::Theme::global(cx).font_size));
+        let h_base = measure(vcx);
 
         // 把全局字号调回组件库默认的 16：`Root::render` 下一帧会
         // `window.set_rem_size(theme.font_size)`，rem 制的高度随之还原。
@@ -3671,18 +3675,19 @@ mod tests {
         vcx.run_until_parked();
         let h16 = measure(vcx);
 
-        println!("MEASURE_INPUT_H small@15={h15} small@16={h16}");
+        println!("MEASURE_INPUT_H small@{base}={h_base} small@16={h16}");
         assert!(
-            (h15 - 22.5).abs() < 0.6,
-            "15px rem 下 Small 档输入框应为 22.5px（h_6 = 1.5rem），实际 {h15}"
+            (h_base - base * 1.5).abs() < 0.6,
+            "{base}px rem 下 Small 档输入框应为 {}px（h_6 = 1.5rem），实际 {h_base}",
+            base * 1.5
         );
         assert!(
             (h16 - 24.0).abs() < 0.6,
             "16px rem（组件库默认）下 Small 档输入框应为 24px，实际 {h16}"
         );
         assert!(
-            (h16 / h15 - 16.0 / 15.0).abs() < 0.01,
-            "输入框高度必须与 rem 基准成正比（{h15} → {h16}）"
+            (h16 / h_base - 16.0 / base).abs() < 0.01,
+            "输入框高度必须与 rem 基准成正比（{h_base} → {h16}）"
         );
 
         // `Theme` 是进程级全局：不还原的话，并行跑的其它用例会拿到 16px 的 rem

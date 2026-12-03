@@ -67,14 +67,15 @@ pub fn render(m: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement 
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .px_3()
-                .py_2()
+                .px_2()
+                .py(px(5.))
                 .border_b_1()
                 .border_color(hex(tk.border_subtle))
                 .child(
                     div()
-                        .text_size(px(11.))
-                        .text_color(hex(tk.fg_muted))
+                        .text_size(px(12.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .text_color(hex(tk.fg_secondary))
                         .child(t("端口转发")),
                 )
                 .child(
