@@ -320,8 +320,17 @@ jobs:
             if cargo build --release -p rustshell --target "$target" 2>&1 | tee /tmp/mac-build.log; then
               return 0
             fi
-            echo "::error::cargo build failed for $target: $(grep -E '^error(\[|:)' /tmp/mac-build.log | head -3 | tr '\n' ' ')"
-            tail -40 /tmp/mac-build.log
+            # 一条 annotation 塞进「错误行 + 末尾 30 行」：只贴 grep 的 error 行不够
+            # （2026-12-03 那次 x86_64 失败时 grep 结果为空，annotation 成了空白），
+            # 末尾几行通常带着 build script / linker 的原始报错。
+            {
+              echo "cargo build failed for $target"
+              echo "--- error lines ---"
+              grep -E '^error(\[|:)' /tmp/mac-build.log | head -5 || echo "(none)"
+              echo "--- last 30 lines ---"
+              tail -30 /tmp/mac-build.log
+            } | tr '\n' ' | ' | cut -c1-6000 > /tmp/mac-annotation.txt
+            echo "::error::$(cat /tmp/mac-annotation.txt)"
             return 1
           }
           build_one aarch64-apple-darwin
