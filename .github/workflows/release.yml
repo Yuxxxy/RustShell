@@ -312,8 +312,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --release -p rustshell --target aarch64-apple-darwin
-          cargo build --release -p rustshell --target x86_64-apple-darwin
+          # 编译失败时把真正的报错**转成 annotation**：Actions 的日志下载要认证，
+          # 而 annotation 是公开可读的 —— 没有这一步，外面只能看到一句
+          # 「Process completed with exit code 101」，等于没有信息。
+          build_one() {
+            local target="$1"
+            if cargo build --release -p rustshell --target "$target" 2>&1 | tee /tmp/mac-build.log; then
+              return 0
+            fi
+            echo "::error::cargo build failed for $target: $(grep -E '^error(\[|:)' /tmp/mac-build.log | head -3 | tr '\n' ' ')"
+            tail -40 /tmp/mac-build.log
+            return 1
+          }
+          build_one aarch64-apple-darwin
+          build_one x86_64-apple-darwin
           mkdir -p target/universal-apple-darwin/release
           lipo -create \
             target/aarch64-apple-darwin/release/rustshell \
