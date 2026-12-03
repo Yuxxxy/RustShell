@@ -312,6 +312,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # `macos-latest` 现在是 **arm64** 机器：`aarch64-apple-darwin` 是原生 target
+          # （自带 std），而 `x86_64-apple-darwin` 必须显式安装 —— 不装就是
+          # `error[E0463]: can't find crate for core`（2026-12-03 实测）。
+          #
+          # 为什么不在 `dtolnay/rust-toolchain` 的 `targets` 输入里给：仓库有
+          # `rust-toolchain.toml`，那个文件会**覆盖 action 的输入**，targets 传不进去。
+          # `rustup target add` 幂等，重复跑没有副作用。
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           # 编译失败时把真正的报错**转成 annotation**：Actions 的日志下载要认证，
           # 而 annotation 是公开可读的 —— 没有这一步，外面只能看到一句
           # 「Process completed with exit code 101」，等于没有信息。
