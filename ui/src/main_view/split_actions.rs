@@ -936,13 +936,16 @@ impl MainView {
             //
             // 用 `flex_1` / `flex_2` 而不是固定像素：窗口一宽就按比例走，
             // 而写死 `ml(px(..))` 在大屏上会停在靠左的一小段。
+            // 位置改用**绝对定位**（`left: 33%`）。
+            //
+            // 之前用「两个空 div + `flex_grow(1) / flex_grow(2)`」分空白，实测失效：
+            // 左块拿 0、内容被推到右边贴窗缘（2026-12-03 截图复现）。补 `flex_basis(0)`
+            // 也没改变结果 —— 与其继续猜 flex 的分配，不如让位置只依赖一个数。
             .child(
-                h_flex()
+                div()
+                    .relative()
                     .size_full()
-                    .items_start()
-                    .child(div().flex_grow(1.).min_w_0())
-                    .child(list.flex_none())
-                    .child(div().flex_grow(2.).min_w_0()),
+                    .child(list.absolute().left(gpui::relative(1.0 / 3.0)).top_0()),
             )
             .into_any_element()
     }
@@ -1272,6 +1275,74 @@ fn pane_context_menu(menu: PopupMenu, in_split: bool) -> PopupMenu {
 #[cfg(test)]
 mod tests {
     use crate::test_support::prod;
+
+    /// 空态内容块必须落在**主区**的左三分之一，且不许越出窗缘。
+    ///
+    /// 2026-12-03 把「两个空 div 分空白」换成绝对定位时发现：那套 flex 分配在实测里
+    /// 会把内容推到右边贴窗缘（左块拿 0 宽）。这条用例量真实坐标，把位置钉在
+    /// 「窗口宽的 40%~50%」—— 1920 窗口下主区从约 394px 起、宽 1526，
+    /// 1/3 处 = 897，占比 0.467。写成区间而不是精确值，是为了让侧栏宽度、
+    /// 卡片间隙这些调整不至于每次都把它弄红。
+    #[gpui::test]
+    fn the_empty_state_sits_at_a_third_of_the_main_area(cx: &mut gpui::TestAppContext) {
+        use gpui::AppContext as _;
+        use rustshell_core::connections::ConnectionProfile;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use super::super::{AppShell, MainView};
+
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            crate::theme::apply_theme_mode(cx, rustshell_core::theme::ThemeMode::Dark);
+        });
+        let slot: Rc<RefCell<Option<gpui::Entity<MainView>>>> = Rc::new(RefCell::new(None));
+        let (_, vcx) = {
+            let slot = slot.clone();
+            cx.add_window_view(move |window, cx| {
+                let main = cx.new(|cx| MainView::new(window, cx));
+                *slot.borrow_mut() = Some(main.clone());
+                let shell = cx.new(|_| AppShell::new(main));
+                gpui_kit::component::Root::new(shell, window, cx)
+            })
+        };
+        vcx.run_until_parked();
+        let main = slot.borrow().clone().expect("MainView 未创建");
+        vcx.update(|_w, cx| {
+            main.update(cx, |m, cx| {
+                m.conn_store
+                    .profiles
+                    .push(ConnectionProfile::new("web-01", "10.0.0.11", "root"));
+                cx.notify();
+            })
+        });
+        vcx.run_until_parked();
+        // 0.12：裸 `draw` 看不到新挂载的子树，先 refresh 再画。
+        vcx.update(|w, cx| {
+            w.refresh();
+            w.draw(cx).clear(cx);
+            w.refresh();
+            w.draw(cx).clear(cx);
+        });
+
+        let win: f32 = vcx.update(|w, _| w.bounds().size.width.into());
+        let b = vcx
+            .debug_bounds("empty-quick-connect")
+            .expect("空态没有渲染出「快速连接」列表");
+        let x: f32 = b.origin.x.into();
+        let w: f32 = b.size.width.into();
+        assert!(
+            (0.40..=0.50).contains(&(x / win)),
+            "空态内容左缘在窗口宽的 {:.3} 处（x={x}，窗口 {win}）—— 应在主区左 1/3 \
+             （1920 窗口下约 0.467）。偏小 = 贴到侧栏，偏大 = 被推到右边甚至越出窗缘。",
+            x / win
+        );
+        assert!(
+            x + w <= win,
+            "空态内容右缘 {:.0} 越出窗口宽 {win} —— 内容块被挤出去了",
+            x + w
+        );
+    }
 
     /// 2026-11-20 用户要求：快速连接列表要**看得见**的悬停效果，「快速连接」标题放大加粗。
     ///
