@@ -3157,7 +3157,11 @@ impl Render for MainView {
             let pad = |ix: usize| -> (f32, f32) {
                 let half = CARD_GAP * 0.5;
                 (
-                    if ix == 0 { CARD_GAP } else { half },
+                    // 首块左缘紧挨**活动栏**：2026-12-03 用户要求「侧边栏和快捷栏间隙小点」，
+                    // 这里从整格 `CARD_GAP`(6) 收到半格(3)。活动栏自己的 36px 宽度已经
+                    // 提供了视觉留白，再补一整格会显得两块之间「空出一条沟」。
+                    // 右缘仍是整格 —— 那是卡片与**窗口边缘**的距离，与栏无关。
+                    half,
                     if ix + 1 == total { CARD_GAP } else { half },
                 )
             };
@@ -3494,7 +3498,7 @@ mod tests {
         vcx.run_until_parked();
         let main = slot.borrow().clone().expect("MainView 未创建");
 
-        // ① 栏宽：48px 的 4/5
+        // ① 栏宽：36px（2026-09-21 从 48 收到 38.4，2026-12-03 再收到 36）
         let rail_w: f32 = vcx
             .debug_bounds("activity-rail")
             .expect("找不到图标栏（`activity-rail` debug_selector）")
@@ -3502,8 +3506,8 @@ mod tests {
             .width
             .into();
         assert!(
-            (rail_w - 38.4).abs() <= 1.0,
-            "图标栏实宽 {rail_w}px，期望 38.4px（原 48px 的 4/5）"
+            (rail_w - 36.).abs() <= 1.0,
+            "图标栏实宽 {rail_w}px，期望 36px（按钮盒 32 + 两侧各 2px）"
         );
 
         // ② 次序：六枚图标的纵坐标必须与 `RAIL_KEYS` 同序（自上而下严格递增）

@@ -24,11 +24,11 @@ const RAIL_ICON_SIZE: Size = Size::Medium;
 
 /// 竖栏宽度（px）；与 `render` 里 `.w(px(RAIL_W))` 同源。
 ///
-/// 2026-09-21 用户要求「宽度减小五分之一」：原 48px × 4/5 = **38.4px**。
-/// 图标按钮盒是 32px（见 [`RAIL_ICON_SIZE`]），两侧各余 3.2px —— 栏宽还能再收，
-/// 但按钮盒不能再小（上一轮用户刚要求「图标改大一号」）。指示条位置由
-/// [`rail_bar_left`] 按栏宽推导，跟着一起变，不用手改。
-const RAIL_W: f32 = 38.4;
+/// 2026-09-21 用户要求「宽度减小五分之一」：48 × 4/5 = 38.4px；
+/// 2026-12-03 用户要求「再窄点」：**36px** —— 图标按钮盒 32px（见 [`RAIL_ICON_SIZE`]）
+/// 两侧各余 2px，这是不收窄按钮盒的前提下的下限（再窄按钮会被裁）。
+/// 指示条位置由 [`rail_bar_left`] 按栏宽推导，跟着一起变，不用手改。
+const RAIL_W: f32 = 36.;
 /// 选中指示条：左缘距**栏左缘**的位置、条宽、上下内缩（px）。
 const RAIL_BAR_X: f32 = 2.;
 const RAIL_BAR_W: f32 = 2.;
@@ -90,7 +90,7 @@ pub fn render(m: &mut MainView, cx: &mut Context<MainView>) -> impl IntoElement 
     gpui_kit::component::v_flex()
         .id("activity-rail")
         // 供测试量「栏到底多宽」用（release 下 no-op）。宽度是布局算出来的，
-        // 源码扫描只能证明 `.w(px(RAIL_W))` 还在，证明不了它真变成 38.4px。
+        // 源码扫描只能证明 `.w(px(RAIL_W))` 还在，证明不了它真变成 36px。
         .debug_selector(|| "activity-rail".to_string())
         .w(px(RAIL_W))
         .h_full()
@@ -333,8 +333,8 @@ mod tests {
         let code = prod(include_str!("activity_bar.rs"));
 
         assert!(
-            (RAIL_W - 48. * 4. / 5.).abs() < 0.01,
-            "竖栏宽度必须是原 48px 的 4/5（= 38.4px），实际 {RAIL_W}"
+            (RAIL_W - 36.).abs() < 0.01,
+            "竖栏宽度必须是 36px（2026-12-03 用户要求「再窄点」；按钮盒 32 + 两侧各 2），实际 {RAIL_W}"
         );
         assert!(
             code.contains("PanelKind::ALL.map("),
@@ -442,9 +442,12 @@ mod tests {
     #[test]
     fn rail_active_bar_stays_inside_the_rail() {
         let left = rail_bar_left();
+        // 只要求「不把指示条推到按钮盒右侧」：栏宽 38.4 时是 -1.2，栏宽 36 时正好
+        // 0（盒两侧各 2px，与 `RAIL_BAR_X` 相等）。2026-12-03 收窄栏宽时，
+        // 原来那条「必须为负」把**数值巧合**当成了不变量，才红的。
         assert!(
-            left < 0.,
-            "指示条相对按钮盒必须是负偏移（按钮盒在栏里居中）"
+            left <= 0.,
+            "指示条相对按钮盒不能是正偏移（按钮盒在栏里居中）"
         );
         let absolute = (RAIL_W - rail_box()) / 2. + left;
         assert_eq!(
