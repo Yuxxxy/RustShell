@@ -128,6 +128,43 @@ verify_sha1() {
   return 1
 }
 
+# extract_zip <zip 文件> <目标目录>：解压 zip，不依赖 `unzip`。
+#
+# 2026-12-21 CI 实测（windows-latest，Git Bash 2.56.1）：Git Bash 没有 `unzip`，
+# package-windows.sh 在 provision_nsis 的 `unzip` 处 exit 127 —— 其他三平台已成功，
+# 只有 Windows 产物缺失。这里按可用工具依次回退：
+#   unzip → python3/python 的 zipfile → Windows PowerShell Expand-Archive。
+# 后两者是 native 程序：先用 cygpath -w 把 MSYS 路径转成 Windows 路径，避免
+# `/tmp/...` 被当成相对路径。失败返回非 0，由调用方按「补齐失败」处理。
+extract_zip() {
+  local zip="$1" dest="$2" py zipw destw
+  mkdir -p "$dest"
+
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -qo "$zip" -d "$dest"
+    return $?
+  fi
+
+  zipw="$(cygpath -w "$zip" 2>/dev/null || printf '%s' "$zip")"
+  destw="$(cygpath -w "$dest" 2>/dev/null || printf '%s' "$dest")"
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1; then
+      if "$py" -m zipfile -e "$zipw" "$destw"; then
+        return 0
+      fi
+    fi
+  done
+
+  if command -v powershell.exe >/dev/null 2>&1; then
+    powershell.exe -NoProfile -NonInteractive -Command \
+      "Expand-Archive -LiteralPath '$zipw' -DestinationPath '$destw' -Force"
+    return $?
+  fi
+
+  echo "      缺少 zip 解压工具（unzip / python / powershell.exe）" >&2
+  return 1
+}
+
 provision_nsis() {
   local need_base=0 need_aid=0 need_utils=0
 
@@ -164,9 +201,9 @@ provision_nsis() {
   if [ "$need_base" -eq 1 ]; then
     echo "    · nsis-3.09.zip（makensis / Stubs / Include）"
     if fetch_github "tauri-apps/binary-releases/releases/download/nsis-3.9/nsis-3.09.zip" "$TMP/nsis.zip" \
-       && verify_sha1 "$TMP/nsis.zip" "$NSIS_ZIP_SHA1"; then
+       && verify_sha1 "$TMP/nsis.zip" "$NSIS_ZIP_SHA1" \
+       && extract_zip "$TMP/nsis.zip" "$TMP/x"; then
       # 解到独立子目录：$TMP 是新建的，不必先删；也更不容易踩到「删到一半」的状态
-      unzip -q "$TMP/nsis.zip" -d "$TMP/x"
       local src="$TMP/x/nsis-3.09"
       [ -d "$src" ] || src="$(find "$TMP/x" -maxdepth 1 -mindepth 1 -type d | head -n1)"
       if [ -d "$src" ]; then
@@ -180,7 +217,7 @@ provision_nsis() {
         echo "      解压后未找到 nsis-3.09 目录，改为交给 cargo-packager 自行下载"
       fi
     else
-      echo "      下载/校验失败，改为交给 cargo-packager 自行下载"
+      echo "      下载/校验/解压失败，改为交给 cargo-packager 自行下载"
     fi
   fi
 
@@ -189,9 +226,9 @@ provision_nsis() {
 
   if [ "$need_aid" -eq 1 ] && ! [ -s "$NSIS_PLUGINS/ApplicationID.dll" ]; then
     echo "    · ApplicationID.dll"
-    if fetch_github "tauri-apps/binary-releases/releases/download/nsis-plugins-v0/NSIS-ApplicationID.zip" "$TMP/aid.zip"; then
+    if fetch_github "tauri-apps/binary-releases/releases/download/nsis-plugins-v0/NSIS-ApplicationID.zip" "$TMP/aid.zip" \
+       && extract_zip "$TMP/aid.zip" "$TMP/aid"; then
       # 解到独立子目录，不 junk 路径、也不需要先删旧文件
-      unzip -qo "$TMP/aid.zip" "ReleaseUnicode/ApplicationID.dll" -d "$TMP/aid"
       if [ -s "$TMP/aid/ReleaseUnicode/ApplicationID.dll" ]; then
         cp -f "$TMP/aid/ReleaseUnicode/ApplicationID.dll" "$NSIS_PLUGINS/ApplicationID.dll"
         echo "      已安装 → Plugins/x86-unicode/ApplicationID.dll"
@@ -199,7 +236,7 @@ provision_nsis() {
         echo "      压缩包里没有 ReleaseUnicode/ApplicationID.dll，跳过"
       fi
     else
-      echo "      下载失败，跳过（packager 会自行重试）"
+      echo "      下载/解压失败，跳过（packager 会自行重试）"
     fi
   fi
 
