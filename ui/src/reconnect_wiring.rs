@@ -427,24 +427,27 @@ fn connect_results_land_on_the_reconnecting_tab() {
     );
 }
 
-/// 设置面板：间隔行绑定 `settings.reconnect_interval_secs`，且过 `clamp_interval`。
+/// 2026-12-21 用户要求：设置面板撤下断线重连三项控件（连接超时 / 自动重连 /
+/// 最大重试次数 / 重连间隔），字段仍保留在 `settings.json` 并继续驱动运行时。
 #[test]
-fn the_settings_panel_binds_the_interval_to_settings() {
+fn the_settings_panel_no_longer_offers_reconnect_controls() {
     let panel = prod(include_str!("main_view/settings_panel.rs"));
+    for gone in [
+        "settings.connect_timeout_secs",
+        "settings.auto_reconnect",
+        "settings.reconnect_max_retries",
+        "settings.reconnect_interval_secs",
+    ] {
+        assert!(
+            !panel.contains(gone),
+            "设置面板仍残留已撤下的重连/超时控件：{gone}"
+        );
+    }
+    // 控件撤下不等于字段死亡：运行时的重连退避仍读取 `settings.reconnect_interval_secs`
+    let main = prod(include_str!("main_view.rs"));
     assert!(
-        panel.contains("settings.reconnect_interval_secs"),
-        "设置面板必须直接读写 `settings.reconnect_interval_secs`（写成一份 UI 私有状态，\n\
-         面板上改得动、落盘的却不是它）。"
-    );
-    assert!(
-        panel.contains("rustshell_core::reconnect::clamp_interval("),
-        "写回间隔必须过 `clamp_interval`：手改 settings.json 写出 0 秒\n\
-         就是忙等重连（每秒撞一次，对端会当你在扫端口）。"
-    );
-    assert!(
-        panel.contains("DEFAULT_RETRY_INTERVAL_SECS")
-            && panel.contains("rustshell_core::reconnect::DEFAULT_INTERVAL_SECS"),
-        "「重置」按钮的默认值必须与 core 的默认同源，否则点重置会重置成 0 秒。"
+        main.contains("self.settings.reconnect_interval_secs"),
+        "运行时重连退避必须继续读取 `settings.reconnect_interval_secs`（面板撤控件不改行为）。"
     );
 }
 

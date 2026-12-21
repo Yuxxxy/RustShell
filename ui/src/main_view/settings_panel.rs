@@ -43,12 +43,6 @@ pub(super) struct SettingSnapshot {
 // 抽成常量而不是散落的字面量，好让`reset_defaults_match_settings_default`
 // 这条测试真正起到护栏作用（字面量散落时改了面板、测试仍是绿的）。
 const DEFAULT_FONT_SIZE: f64 = 12.0;
-const DEFAULT_CONNECT_TIMEOUT_SECS: f64 = 20.0;
-const DEFAULT_RETRIES: f64 = 3.0;
-/// 重连首个间隔（秒）的默认值（F-4）。与 `core::reconnect::DEFAULT_INTERVAL_SECS`
-/// 同源：面板的「重置」按钮拿它当 `default_value`，对不齐就会把用户重置到一个
-/// 与全新安装不一致的值。
-const DEFAULT_RETRY_INTERVAL_SECS: f64 = rustshell_core::reconnect::DEFAULT_INTERVAL_SECS as f64;
 
 /// i18n 简写：`t("设置")`到`SharedString`（官方组件接受`Into<SharedString>`）
 fn t(zh: &'static str) -> SharedString {
@@ -318,159 +312,12 @@ impl MainView {
                 )
         };
 
-        // 连接会话组（2026-09-15 起「连接设置」页并入「连接管理」页，不再单独占一页）
-        let session_group = {
-            let me_to_get = me.clone();
-            let me_to_set = me.clone();
-            let me_sw_get = me.clone();
-            let me_sw_set = me.clone();
-            let me_rt_get = me.clone();
-            let me_rt_set = me.clone();
-            let me_ri_get = me.clone();
-            let me_ri_set = me.clone();
-            SettingGroup::new().items(vec![
-                SettingItem::new(
-                    t("连接超时（秒）"),
-                    SettingField::number_input(
-                        NumberFieldOptions {
-                            min: rustshell_core::ssh::CONNECT_TIMEOUT_MIN_SECS as f64,
-                            max: rustshell_core::ssh::CONNECT_TIMEOUT_MAX_SECS as f64,
-                            step: 5.0,
-                        },
-                        move |cx: &App| me_to_get.read(cx).settings.connect_timeout_secs as f64,
-                        move |val: f64, cx: &mut App| {
-                            me_to_set.update(cx, |m, cx| {
-                                m.settings.connect_timeout_secs = val as u64;
-                                cx.notify();
-                            });
-                        },
-                    )
-                    .default_value(DEFAULT_CONNECT_TIMEOUT_SECS),
-                )
-                .description(t("握手、认证、建链各阶段上限")),
-                SettingItem::new(
-                    t("断线自动重连"),
-                    SettingField::switch(
-                        move |cx: &App| me_sw_get.read(cx).settings.auto_reconnect,
-                        move |val: bool, cx: &mut App| {
-                            me_sw_set.update(cx, |m, cx| {
-                                m.settings.auto_reconnect = val;
-                                cx.notify();
-                            });
-                        },
-                    )
-                    .default_value(false),
-                )
-                .description(t("会话意外断开（非用户主动关闭）后自动重连。")),
-                SettingItem::new(
-                    t("最大重试次数"),
-                    SettingField::number_input(
-                        NumberFieldOptions {
-                            min: 0.0,
-                            max: 100.0,
-                            step: 1.0,
-                        },
-                        move |cx: &App| me_rt_get.read(cx).settings.reconnect_max_retries as f64,
-                        move |val: f64, cx: &mut App| {
-                            me_rt_set.update(cx, |m, cx| {
-                                m.settings.reconnect_max_retries = val as u32;
-                                cx.notify();
-                            });
-                        },
-                    )
-                    .default_value(DEFAULT_RETRIES),
-                )
-                .description(t("达到该次数后不再重试，等待手动连接。")),
-                SettingItem::new(
-                    t("重连间隔"),
-                    SettingField::number_input(
-                        NumberFieldOptions {
-                            min: rustshell_core::reconnect::MIN_INTERVAL_SECS as f64,
-                            max: rustshell_core::reconnect::MAX_INTERVAL_SECS as f64,
-                            step: 1.0,
-                        },
-                        move |cx: &App| me_ri_get.read(cx).settings.reconnect_interval_secs as f64,
-                        move |val: f64, cx: &mut App| {
-                            me_ri_set.update(cx, |m, cx| {
-                                m.settings.reconnect_interval_secs =
-                                    rustshell_core::reconnect::clamp_interval(val as u32);
-                                cx.notify();
-                            });
-                        },
-                    )
-                    .default_value(DEFAULT_RETRY_INTERVAL_SECS),
-                )
-                .description(t("首次重试前等待的秒数；之后每次翻倍，最多 60 秒。")),
-            ])
-        };
-
-        // 文件传输组（F-13）：下载校验开关 + 并发传输数。
-        //
-        // 不标题（2026-09-17 起设置面板的「组」一律不带标题，见
-        // `settings_pages_follow_the_2026_09_17_rework`），靠放置位置与条目文案自明。
-        //
-        // 并发数**不即时生效**：信号量是在建链时按当时的设置建好的（`spawn_sftp_service`），
-        // 改完对已经在跑的传输不起作用 —— 描述里如实写明，免得用户以为这台机器上
-        // 「调大没反应」是坏了。
-        let sftp_group = {
-            let me_verify_get = me.clone();
-            let me_verify_set = me.clone();
-            let me_conc_get = me.clone();
-            let me_conc_set = me.clone();
-            SettingGroup::new()
-                .item(
-                    SettingItem::new(
-                        t("下载后校验（SHA-256）"),
-                        SettingField::switch(
-                            move |cx: &App| me_verify_get.read(cx).settings.sftp_verify_downloads,
-                            move |val: bool, cx: &mut App| {
-                                me_verify_set.update(cx, |m, cx| {
-                                    m.settings.sftp_verify_downloads = val;
-                                    cx.notify();
-                                });
-                            },
-                        )
-                        .default_value(false),
-                    )
-                    .description(t("比对大小与摘要；大文件要多花一遍读取时间。"))
-                    .keywords(["sftp", "sha256", "verify", "下载", "校验", "摘要"]),
-                )
-                .item(
-                    SettingItem::new(
-                        t("SFTP 并发传输数"),
-                        SettingField::number_input(
-                            NumberFieldOptions {
-                                min: rustshell_core::settings::SFTP_MAX_CONCURRENT_MIN as f64,
-                                max: rustshell_core::settings::SFTP_MAX_CONCURRENT_MAX as f64,
-                                step: 1.0,
-                            },
-                            move |cx: &App| {
-                                me_conc_get.read(cx).settings.sftp_max_concurrent as f64
-                            },
-                            move |val: f64, cx: &mut App| {
-                                me_conc_set.update(cx, |m, cx| {
-                                    m.settings.sftp_max_concurrent = val as u32;
-                                    cx.notify();
-                                });
-                            },
-                        )
-                        .default_value(
-                            rustshell_core::settings::DEFAULT_SFTP_MAX_CONCURRENT as f64,
-                        ),
-                    )
-                    .description(t("1–4；对新建立的连接生效，已在途的传输不受影响。"))
-                    .keywords([
-                        "sftp",
-                        "concurrent",
-                        "transfer",
-                        "并发",
-                        "传输",
-                        "队列",
-                    ]),
-                )
-        };
-
         // 代理（F-10）
+        //
+        // 2026-12-21 用户要求：代理从「连接」页拆出，独立成「代理」页。
+        // 连接超时 / 断线自动重连 / 最大重试次数 / 重连间隔 / 下载校验 /
+        // SFTP 并发传输数六项同时从设置面板撤下（字段仍保留在 `settings.json`
+        // 并继续生效，想改的人直接改配置文件）。
         //
         // 配置项直接读写 `settings.proxy`（与 SMTP 页同一口径：`SettingField` 的
         // getter/setter 就是 `&App`/`&mut App`，不需要额外的输入实体）；
@@ -479,7 +326,7 @@ impl MainView {
         //
         // 开关的「关」= `settings.proxy = None`（规格 §1.10 ④：`None` 就是「不用代理」），
         // 关闭时下面四行整块收起 —— 留着一堆填不动的框只会让人以为还得填点什么。
-        let proxy_group = {
+        let proxy = {
             let me_on_get = me.clone();
             let me_on_set = me.clone();
             let me_kind_get = me.clone();
@@ -669,7 +516,10 @@ impl MainView {
                         .description(t("加密保存、不回显；留空沿用已保存的口令。")),
                     );
             }
-            g
+            SettingPage::new(page_title("代理", "Proxy"))
+                .icon(IconName::Globe)
+                .description(t("配置 SSH 连接使用的全局代理。"))
+                .group(g)
         };
 
         // AI 助手
@@ -992,9 +842,6 @@ impl MainView {
                         .keywords(["export", "import", "导出", "导入", "连接"]),
                     ),
                 )
-                .group(session_group)
-                .group(sftp_group)
-                .group(proxy_group)
         };
 
         // 「关于」页（2026-10-22 用户要求恢复）：软件简介、GitHub 仓库入口与检查更新。
@@ -1447,12 +1294,13 @@ impl MainView {
             // 对话框 940px 宽，侧栏收到 180px 起，字段列才有余量
             .sidebar_width(px(180.))
             .sidebar_size_range(px(150.)..px(262.))
-            // 页序：连接 → 终端 → AI 助手 → Agent → 通知 → 快捷键 → 关于。
+            // 页序：连接 → 代理 → 终端 → AI 助手 → Agent → 通知 → 快捷键 → 关于。
             // Agent 紧挨 AI 助手：两者读的是同一份 `ai_cfg`，agent 页只是把
             // 「AI 能不能动这台机器」的那几项独立出来（2026-09-22 用户要求归并）。
             // 关于殿后：版本 / 仓库 / 更新检查属于低频元信息，不占常驻视线。
             .pages(vec![
                 connections_io,
+                proxy,
                 terminal,
                 ai,
                 agent,
@@ -1819,15 +1667,6 @@ mod tests {
     fn reset_defaults_match_settings_default() {
         let d = rustshell_core::settings::Settings::default();
         assert_eq!(DEFAULT_FONT_SIZE, d.terminal_font_size as f64);
-        assert_eq!(DEFAULT_CONNECT_TIMEOUT_SECS, d.connect_timeout_secs as f64);
-        assert_eq!(DEFAULT_RETRIES, d.reconnect_max_retries as f64);
-        assert!(!d.auto_reconnect);
-        // F-4 重连间隔：面板那行的 `default_value` 与设置默认值同源，
-        // 否则点「重置」会把用户重置成 0 秒 —— 那等于忙等重连
-        assert_eq!(
-            DEFAULT_RETRY_INTERVAL_SECS,
-            d.reconnect_interval_secs as f64
-        );
         // 行高（2026-09-28 新增）：滑块默认值必须等于设置默认值，否则点「重置」
         // 会把行高拨到一个与全新安装不一致的位置
         assert_eq!(
@@ -1938,9 +1777,7 @@ mod tests {
     fn terminal_page_starts_with_scheme_and_import_labels_have_no_ellipsis() {
         let code = production_source();
         let at = code.find("let terminal = {").expect("找不到终端页装配");
-        let end = code
-            .find("let session_group = {")
-            .expect("找不到连接会话组");
+        let end = code.find("let proxy = {").expect("找不到代理页装配");
         let terminal = &code[at..end];
         let scheme = terminal
             .find(&t_call("配色方案"))
@@ -1958,28 +1795,74 @@ mod tests {
         }
     }
 
-    /// 文件传输两项必须**直接绑定** `settings` 的对应字段（F-13）。
-    ///
-    /// 与通知页同理：`SettingField` 的 getter/setter 闭包顺手写成一份 UI 私有的
-    /// 临时状态时，面板上改得动、落盘的却不是这一份 —— 而「下载后校验」是发起时
-    /// **现读**的（`sftp_tab::render` 每帧快照进右键菜单），断在这条线上会表现为
-    /// 「勾了也没校验」，界面看不出任何异常。并发数同理，它只在建链时被读一次。
+    /// 2026-12-21 用户要求：代理从「连接」页拆出独立成「代理」页；连接页只留
+    /// 导入导出，且连接超时 / 断线重连 / 最大重试次数 / 重连间隔 / 下载校验 /
+    /// SFTP 并发数六项从面板撤下（字段仍保留在 `settings.json` 并继续生效）。
     #[test]
-    fn transfer_settings_bind_to_the_settings_struct() {
+    fn connections_page_drops_session_and_sftp_controls_and_proxy_is_its_own_page() {
         let code = production_source();
-        for field in [
+        assert!(
+            code.contains(r#"page_title("代理", "Proxy")"#),
+            "代理必须是独立的设置页（2026-12-21 用户要求）。"
+        );
+        // 连接页切片：只留导入导出，不再挂会话参数 / 文件传输 / 代理
+        let at = code
+            .find("let connections_io = {")
+            .expect("连接页装配必须存在");
+        let tail = &code[at..];
+        let page = &tail[..tail.find("let about = {").expect("连接页之后应当是关于页")];
+        for gone in [
+            "session_group",
+            "sftp_group",
+            "proxy_group",
+            "settings.connect_timeout_secs",
+            "settings.auto_reconnect",
+            "settings.reconnect_max_retries",
+            "settings.reconnect_interval_secs",
             "settings.sftp_verify_downloads",
             "settings.sftp_max_concurrent",
         ] {
             assert!(
-                code.contains(field),
-                "文件传输设置没有绑定 `{field}` —— 面板改了，落盘的却不是这一份。"
+                !page.contains(gone),
+                "「连接」页仍残留已撤下的设置项：{gone}"
             );
         }
+        for gone in [
+            "连接超时（秒）",
+            "断线自动重连",
+            "最大重试次数",
+            "重连间隔",
+            "下载后校验（SHA-256）",
+            "SFTP 并发传输数",
+        ] {
+            assert!(
+                !code.contains(&t_call(gone)),
+                "设置面板仍残留已撤下的条目：{gone}"
+            );
+        }
+        // 页装配：代理页必须进 `Settings::pages`
+        let list_at = code.find(".pages(vec![").expect("页装配必须存在");
+        let list_tail = &code[list_at..];
+        let list = &list_tail[..list_tail.find("])").expect("页列表必须有结尾")];
         assert!(
-            code.contains("SFTP_MAX_CONCURRENT_MIN") && code.contains("SFTP_MAX_CONCURRENT_MAX"),
-            "并发数的上下限必须用 core 的区间常量，别在面板里另抄一份。"
+            list.contains("proxy,"),
+            "`Settings::pages` 里少了独立的代理页。"
         );
+        // 字段本身不删：老配置反序列化与运行时行为继续生效
+        let core_settings = prod(include_str!("../../../core/src/settings.rs"));
+        for keep in [
+            "pub connect_timeout_secs",
+            "pub auto_reconnect",
+            "pub reconnect_max_retries",
+            "pub reconnect_interval_secs",
+            "pub sftp_verify_downloads",
+            "pub sftp_max_concurrent",
+        ] {
+            assert!(
+                core_settings.contains(keep),
+                "`Settings` 字段 `{keep}` 被删了：面板控件可撤，字段必须保留以兼容老配置。"
+            );
+        }
     }
 
     /// 通知（SMTP）页必须**直接绑定** `MainView::smtp_cfg`。
@@ -2079,6 +1962,7 @@ mod tests {
         let list = &list_tail[..list_tail.find("])").expect("页列表必须有结尾")];
         for name in [
             "connections_io",
+            "proxy",
             "terminal",
             "ai",
             "agent",

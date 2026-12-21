@@ -107,6 +107,10 @@ fn the_proxy_panel_binds_to_settings_and_never_shows_the_cipher() {
     let actions = prod(include_str!("main_view/settings_actions.rs"));
 
     assert!(
+        panel.contains(r#"page_title("代理", "Proxy")"#),
+        "代理必须独立成「代理」设置页（2026-12-21 用户要求从「连接」页拆出）。"
+    );
+    assert!(
         panel.contains("settings.proxy.is_some()") && panel.contains("settings.proxy = None"),
         "面板必须直接读写 `settings.proxy`（开关的关 = `None`，规格 §1.10 ④）。"
     );

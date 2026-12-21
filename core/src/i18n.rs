@@ -185,28 +185,12 @@ fn translate(zh: &'static str) -> &'static str {
         "跟随主题随深浅色变化；预设与自定义为固定配色。" => {
             "“Follow theme” tracks dark/light; presets and custom are fixed."
         }
-        "连接超时（秒）" => "Connect Timeout (s)",
-        "断线自动重连" => "Auto Reconnect",
-        "最大重试次数" => "Max Retries",
-        // 重连间隔（F-4）：数字是「首次重试前等多久」，之后按 2 的幂退避到 60 秒封顶
-        // ——描述里必须写明「之后每次翻倍」，否则用户看到「重连间隔 5 秒」会以为
-        // 每次都是 5 秒，然后在第 40 秒时以为程序卡住了。
-        "重连间隔" => "Retry Interval",
-        "首次重试前等待的秒数；之后每次翻倍，最多 60 秒。" => {
-            "Seconds to wait before the first retry; doubles each time, up to 60 seconds."
-        }
         // 2026-09-29：连接对话框的「高级」页隐藏（用户要求「保持简单」），连接级
         // 三态的两个标签随之删掉 ——「总是重连」「从不重连」。连接级三态本身
         // 照旧存盘（`p.auto_reconnect` 回填 / 写回），只是不再有界面去改它。
-        // ---- 文件传输（F-13）----
-        "下载后校验（SHA-256）" => "Verify Downloads (SHA-256)",
-        "比对大小与摘要；大文件要多花一遍读取时间。" => {
-            "Compare size and digest; large files cost an extra read pass."
-        }
-        "SFTP 并发传输数" => "Concurrent SFTP Transfers",
-        "1–4；对新建立的连接生效，已在途的传输不受影响。" => {
-            "1–4; applies to new connections, in-flight transfers are unaffected."
-        }
+        // 2026-12-21：连接超时 / 断线自动重连 / 最大重试次数 / 重连间隔 /
+        // 下载后校验 / SFTP 并发传输数六项从设置面板撤下，对应词条同步删除
+        // （`g2_no_dead_entries` 会拦下死条目）；字段仍在 `settings.json` 生效。
         "没读到拖入的文件" => "The drop contained no files",
         // 单通道 SFTP（外部 `sftp://` / 右键「打开 SFTP」）：没有终端，连上之前先给一张卡
         "正在建立 SFTP 连接…" => "Opening the SFTP session…",
@@ -243,15 +227,6 @@ fn translate(zh: &'static str) -> &'static str {
         "API Key" => "API Key",
         "采样温度" => "Temperature",
         "8–32，支持 0.5 步进。" => "8–32, 0.5 step.",
-        "握手、认证、建链各阶段上限" => {
-            "Upper bound for handshake, auth and channel setup"
-        }
-        "会话意外断开（非用户主动关闭）后自动重连。" => {
-            "Reconnect automatically after an unexpected disconnect (not a user close)."
-        }
-        "达到该次数后不再重试，等待手动连接。" => {
-            "Stop retrying after this many attempts; wait for a manual connect."
-        }
         "OpenAI 兼容端点；请求失败直接报错，不自动降级。" => {
             "OpenAI-compatible endpoint; failures surface directly, no fallback."
         }
@@ -888,7 +863,10 @@ fn translate(zh: &'static str) -> &'static str {
         // 代理功能本身照旧（设置面板的全局代理 + 存盘里的连接级覆盖都在）。
         "代理" => "Proxy",
         "自定义" => "Custom",
-        // 设置面板「连接」页的代理分区
+        // 设置面板「代理」页（2026-12-21 从「连接」页拆出独立成页）
+        "配置 SSH 连接使用的全局代理。" => {
+            "Configure the global proxy used for SSH connections."
+        }
         "使用代理" => "Use a proxy",
         "建立 SSH 连接前先与代理握手（HTTP CONNECT / SOCKS5）。" => {
             "Handshakes with the proxy before opening an SSH connection (HTTP CONNECT / SOCKS5)."
