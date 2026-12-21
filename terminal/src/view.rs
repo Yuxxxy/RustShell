@@ -2733,6 +2733,7 @@ impl TerminalView {
     /// 备用屏（vim/htop 等）：不滚动，改发方向键序列（APP_CURSOR 时用 SS3 形式）。
     fn on_scroll(&mut self, event: &ScrollEvent, _window: &mut Window, cx: &mut Context<Self>) {
         use crate::mouse::pixels_to_scroll_lines;
+        use alacritty_terminal::grid::Dimensions as _;
         use alacritty_terminal::grid::Scroll;
         use alacritty_terminal::term::TermMode;
         use std::io::Write;
@@ -2749,6 +2750,12 @@ impl TerminalView {
         let lines = match event.delta {
             gpui::ScrollDelta::Pixels(delta) => pixels_to_scroll_lines(delta.y, ch),
             gpui::ScrollDelta::Lines(delta) => delta.y.round().clamp(-10.0, 10.0) as i32,
+            // gpui-fast 0.1.24 新增：Windows 设为「一次滚一屏」时发 Pages（单位=视口页）。
+            // 终端的一页就是当前屏幕行数；小数页保留（触控板/部分滚动）。
+            gpui::ScrollDelta::Pages(delta) => {
+                let rows = self.state.with_term(|term| term.screen_lines());
+                crate::mouse::pages_to_scroll_lines(delta.y, rows)
+            }
         };
         if lines == 0 {
             return;

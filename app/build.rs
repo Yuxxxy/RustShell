@@ -9,12 +9,14 @@ fn main() {
 
     println!("cargo:rerun-if-changed=assets/rustshell.rc");
     println!("cargo:rerun-if-changed=assets/rustshell.ico");
-    // 清单由 rustshell.rc 的 `RT_MANIFEST` 行引用（gpui-kit 0.9.1 起不再由 gpui 嵌）。
+    // 清单由依赖链里的官方 gpui 0.3.0 嵌入（gpui-kit 1.1.0 的默认 `gpui-pre` feature
+    // 选择官方 gpui；门面同时给 gpui-fast-windows 开 `windows-manifest-provided-by-host`）。
+    // 本 rc **不要**声明 RT_MANIFEST（见 assets/rustshell.rc 末尾说明）。
     // 单独列一条：rc 文件没变、只改清单时也要重跑，否则改了 DPI 设置却看不出来。
     println!("cargo:rerun-if-changed=assets/rustshell.manifest.xml");
 
     // 路径相对 crate 根（rc.exe 的工作目录即 Cargo 传入的 manifest dir），
-    // 与 gpui-pre 自身`resources/windows/gpui.rc`的写法一致。
+    // 与 gpui 0.3.0 自身 `resources/windows/gpui.rc` 的写法一致。
     //`CompilationResult`是`#[must_use]`，需显式消费：
     // -`manifest_optional()`：`NotWindows`/`Ok`/`NotAttempted`（缺 rc.exe）均视为成功；
     // - 只有真正`Failed`才告警。图标是「体验项」，不该让缺 SDK 的机器整包构建失败。

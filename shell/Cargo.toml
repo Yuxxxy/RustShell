@@ -8,8 +8,8 @@ license.workspace = true
 rustshell-core.workspace = true
 rustshell-platform.workspace = true
 rustshell-ui.workspace = true
-# GPUI 门面（gpui-kit 0.9.1）：引擎 / 平台后端 / 组件库一条依赖，见根 Cargo.toml 的说明。
-# 平台入口 `gpui_platform::application()` 现在是 `gpui_kit::application()`（见 src/app.rs）。
+# GPUI 门面（gpui-kit 1.1.0）：引擎 / 平台后端 / 组件库一条依赖，见根 Cargo.toml 的说明。
+# 平台入口是 `gpui_kit::application()`（gpui-fast 后端，见 src/app.rs）。
 gpui-kit.workspace = true
 anyhow.workspace = true
 log.workspace = true

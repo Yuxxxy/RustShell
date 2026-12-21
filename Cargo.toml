@@ -15,51 +15,45 @@ authors = ["yuxinyu"]
 zmodem2 = "0.7.3"
 # --- GPUI 生态（统一入口：gpui-kit 门面单依赖） ---
 #
-# 2026-11-16：从「gpui-component 0.9.0 + 五条手写拆分依赖」升级到 **gpui-kit 0.9.1 门面**
-# （上游 README 的推荐形态就是 `gpui-kit = "0.9.1"`），引擎同时跟到 gpui-fast 0.1.14。
-# 版本演进：0.7.3（2026-10-19，引擎换 gpui-fast 0.1.9）→ 0.8.0（0.1.10）→
-# 0.9.0（0.1.13）→ **0.9.1（0.1.14，默认后端 gpui-pre 0.3.12）**。
+# 2026-12-21：升级到 **gpui-kit 1.1.0**（路径 0.12.0 → 0.13.0 → 1.0.0 → 1.1.0）。
+# 解析结果：gpui-kit / gpui-component / gpui-base / gpui-kit-assets 全为 1.1.0，
+# gpui-fast 全家族 0.1.24；默认 feature `gpui-pre` 在 1.0 起**不再拉 gpui-pre crate**，
+# 而是选择官方独立 `gpui 0.3.0` + `gpui_platform 0.3.0`（feature 名保留只为兼容）。
+# 版本演进：0.7.3（0.1.9）→ 0.8.0（0.1.10）→ 0.9.0（0.1.13）→ 0.9.1（0.1.14）→
+# 0.12.0（0.1.20）→ 0.13.0（0.1.22）→ 1.0.0（0.1.23）→ **1.1.0（0.1.24）**。
 #
-# ## 为什么这次换成门面（以前是刻意不用的）
-# 以前直连 gpui-fast / gpui-component / gpui-base / gpui-kit-assets 五条线，根因是
-# 「一旦启用 gpui-fast，全图必须同源」：那三个 crate 的 `gpui-fast` feature 干的事只是
-# `extern crate gpui_fast as gpui;`，而它们自己的 `gpui` 依赖仍指向 gpui-pre，于是
-# app 侧必须把 `gpui` 也指到 gpui-fast，并且**五条线必须同版本一起动** —— 只升其中之一，
-# 组件库与引擎的 `gpui` 就不是同一个 crate，`impl Render for MainView` 会报
-# 「trait bound not satisfied」，看着像业务代码写错。
-# 门面把这件事收进了它自己的 Cargo.toml：`gpui-fast` 一次转发到 core / platform /
-# base / component / assets 全层，`gpui-fast-platform` 的 `x11` / `wayland` /
-# `font-kit` / `runtime_shaders` 也由它代为打开（见 gpui-kit 0.9.1 的 Cargo.toml）。
-# 「版本漂移 / feature 漏开」这一类坑从此不存在，根 Cargo.toml 也就只剩一条依赖。
+# ## 门面为什么保留默认 features（不写 default-features = false）
+# `gpui-fast` 只是**打开选项**而不是替换默认依赖：Cargo features 是叠加的，默认
+# `gpui-pre` 仍会把官方 `gpui 0.3.0` 编进图里。但 gpui-kit 的 lib.rs 以
+# `#[cfg(feature = "gpui-fast")] pub use ::gpui_fast::*` 选类型、`pub use platform`
+# 选 `gpui_fast_platform` ⇒ 运行时与应用层的 `gpui::` 全是 GPUI Fast 0.1.24。
+# 保留默认 features 还带来 Windows 清单的正确分工：官方 gpui 0.3.0 默认自带
+# `windows-manifest`（build.rs 嵌 PerMonitorV2/comctl32/SegmentHeap），而门面的
+# `gpui-pre` feature 会转开 `gpui-fast-platform?/windows-manifest-provided-by-host`
+# ⇒ gpui-fast-windows 不再嵌自己的清单。**本仓绝不能自己再嵌一份**（否则 LINK 阶段
+# CVTRES CVT1100 资源重复 + LNK1123；见 app/assets/rustshell.rc 的说明与
+# app/assets/rustshell.manifest.xml 备档）。实测 exe 内 `PerMonitorV2` 恰好 1 份。
 #
-# ## 代码里为什么还写 `gpui::`（而不是 `gpui_kit::`）
-# 每个用到 GPUI 的 crate 根各有一行 `extern crate gpui_kit as gpui;`
-# （ui/src/lib.rs、shell/src/lib.rs、terminal/src/lib.rs）。这不是图省事，而是**必需**：
-# gpui 的 derive 宏（`Render` / `IntoElement` / `VisualContext` …）展开出来的路径是
-# 字面量 `gpui::...`，源码里那些 `#[derive(..)]` 只有在这个别名下才解析得到 ——
-# gpui-kit 官方文档也是这么推荐的（“applications can alias the Kit as `gpui`”）。
-# 同一个别名让 `#[gpui::test]` 解析到门面的 `test` 宏。
-# **不要再单独依赖 gpui-pre / gpui-fast**：同名类型分属两个 crate 的症状见上文。
+# ## 为什么源码里仍写 `gpui::`（而不是 `gpui_kit::`）
+# ui / shell / terminal 三个 crate 根各有一行 `extern crate gpui_kit as gpui;`
+# —— gpui 的 derive 宏展开路径是字面量 `gpui::...`，且 1.x 门面把
+# `gpui_kit::gpui` 也 re-export 成自身以满足这条别名（官方 README 推荐写法）。
+# 子模块里 `use` 接不住，必须放在 crate 根；其余路径用 `gpui_kit::component::` /
+# `::base::` / `::assets::`，平台入口是 `gpui_kit::application()`。
 #
-# ## 0.9.1 一起带过来的东西
-# · `syntect`：给 `TextView::markdown` 的**围栏代码块**上色（AI 消息正文走这条路，
-#   见 ui/src/ai_panel.rs）。不开的话代码块是无色纯文本。门面用同名 feature 转发到
-#   gpui-component；高亮配色取组件的 `highlight_theme`，不跟随本仓 token 覆盖。
-# · 0.1.14 的行为变化：「没被 notify 的视图复用上一帧、不再重建」。本仓的呼吸圆点是
-#   动画调度器显式 `cx.notify`（TabStatusDot 是独立视图），不依赖每帧重建，语义不变。
-# · `test-support`：**只在 dev-dependencies 打开**（ui / shell），供 `#[gpui::test]` 用。
-#
-# ⚠️ 门面对 gpui-fast 打开了 `windows-manifest-provided-by-host`：**gpui-fast 不再
-# 自己嵌清单**。但门面同时仍把 `gpui-pre`（默认后端）当**非可选**依赖拉进图里，它的
-# build.rs 照旧嵌一份（PerMonitorV2 + comctl32 v6 + SegmentHeap）—— 所以本仓**不缺**
-# 清单，**也绝不能自己再嵌一份**：两端都是 MANIFEST/1/0x0409，LINK 阶段直接
-# `CVTRES: fatal error CVT1100: 资源重复` + `LNK1123`（2026-11-16 实测踩中，
-# 见 app/assets/rustshell.rc 顶部的说明）。清单原文备在
-# `app/assets/rustshell.manifest.xml`，仅供 gpui-pre 将来不再随门面分发时补位。
-# 自检（缺清单的症状是 150% 缩放下整窗被 DWM 位图拉伸、糊成一片，且不报错）：
-#   python -c "print(open('target/debug/rustshell.exe','rb').read().count(b'PerMonitorV2'))"
-# 应当 ≥ 1。
-gpui-kit = { version = "0.12.0", features = ["gpui-fast", "syntect"] }
+# ## 1.1.0 适配记录（升级时已处理/已核对）
+# · `gpui-fast` 0.1.24 的 `ScrollDelta` 新增 `Pages`（Windows「一次滚一屏」模式）：
+#   terminal/src/view.rs::on_scroll 按终端屏幕行数换算（mouse::pages_to_scroll_lines）。
+# · `App::open_window` 自 0.13.0 / gpui-fast 0.1.22 起异步返回 Task：必须
+#   `.detach_and_log_err(cx)`，drop 未完成的 Task 会取消开窗（shell/src/app.rs）。
+# · 1.0.0 的破坏项已核对：`IconName` 变 non_exhaustive（本仓只引用常量，无 match）、
+#   `Colorize::mix` 权重语义反转（未使用）、`Sheet::title` 要 'static（未使用）、
+#   `bundled` 是 assets 默认 feature（`gpui_kit::assets::Assets` 仍可用）。
+# · 1.0.0 的 GPUI Shell `set_props` 回滚语义、1.1.0 的 Table/List/Tree 多选、
+#   TabBar `on_reorder`、底部 Dock、`accessibility_id`、韩语均未接入（无破坏性变更）。
+# · 保持 `features = ["gpui-fast", "syntect"]`：`syntect` 给 `TextView::markdown`
+#   的围栏代码块上色（AI 面板正文走这条）；`test-support` 只在 dev-dependencies 开。
+gpui-kit = { version = "1.1.0", features = ["gpui-fast", "syntect"] }
 # 终端引擎（本仓自有 crate）
 rustshell-terminal = { path = "terminal" }
 

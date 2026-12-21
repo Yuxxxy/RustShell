@@ -1,8 +1,8 @@
 //! Shell 层（2.1 节 应用装配）：无边框窗口、全局键位（7.2 节）、启动引导。
 
 use gpui::{
-    point, px, size, App, AppContext as _, Bounds, KeyBinding, WindowBounds, WindowKind,
-    WindowOptions,
+    point, px, size, App, AppContext as _, Bounds, KeyBinding, TaskExt as _, WindowBounds,
+    WindowKind, WindowOptions,
 };
 use gpui_kit::component::TitleBar;
 use rustshell_core::window_bounds::{pick_screen, ScreenRect, WindowBoundsRecord};
@@ -216,7 +216,11 @@ pub fn run() {
                 ..Default::default()
             };
 
-            let _handle = cx.open_window(options, |window, cx| {
+            // gpui-fast 0.1.22+ / gpui-kit 1.x：`App::open_window` 改为异步返回
+            // `Task<Result<WindowHandle<_>>>`。不能再 `let _handle = …` ——
+            // 在完成前 drop 这个 Task 会**取消开窗请求**（应用起来却没有窗口）。
+            // 启动时不需要 handle，按官方迁移写法 detach 到后台并记录失败。
+            cx.open_window(options, |window, cx| {
                 let view = cx.new(|cx| MainView::new(window, cx));
                 // 打开软件就检查更新（2026-11-05 用户要求）。
                 //
@@ -231,7 +235,8 @@ pub fn run() {
                 // 对话框构建闭包，进而 update MainView 到 重入 panic）。
                 let shell = cx.new(|_| AppShell::new(view));
                 cx.new(|cx| gpui_kit::component::Root::new(shell, window, cx))
-            });
+            })
+            .detach_and_log_err(cx);
 
             // 退出前把 AI 会话落盘（2026-09-23「AI对话需要保存」）。
             // 订阅读的 `detach()` 封在函数内部，这里不必（也不能）再持返回值。
@@ -365,6 +370,28 @@ mod tests {
         assert!(
             prod.contains("restorable(saved)"),
             "启动恢复没过滤坏记录：旧的 0×0 会继续被钳成 720×480 小窗"
+        );
+    }
+
+    /// gpui-kit 1.x（gpui-fast 0.1.22+）：`App::open_window` 返回 `Task`。
+    /// 在任务完成前 drop 它 = 取消开窗请求（应用启动后没有窗口，且不报错）。
+    #[test]
+    fn main_window_open_task_is_detached_not_dropped() {
+        let prod = include_str!("app.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap_or("");
+        assert!(
+            prod.contains("cx.open_window(options"),
+            "主窗口必须仍通过 cx.open_window 打开"
+        );
+        assert!(
+            prod.contains(".detach_and_log_err(cx)"),
+            "open_window 的 Task 必须 detach_and_log_err（或 await），否则被 drop 时取消开窗"
+        );
+        assert!(
+            !prod.contains("let _handle = cx.open_window"),
+            "不要把 open_window 的 Task 绑到 `_handle` 后丢弃：启动会没有窗口"
         );
     }
 }

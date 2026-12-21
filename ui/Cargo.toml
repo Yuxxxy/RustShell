@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 rustshell-core.workspace = true
 rustshell-platform.workspace = true
-# GPUI 门面（gpui-kit 0.9.1）：gpui / 组件库 / gpui-base / 图标全量目录全在这一条里，
+# GPUI 门面（gpui-kit 1.1.0）：gpui / 组件库 / gpui-base / 图标全量目录全在这一条里，
 # 源码里的 `gpui::` 由 crate 根的 `extern crate gpui_kit as gpui;` 接住（derive 宏要用）。
 # 具体用途：`gpui_kit::base::SelectableText`（AI 面板明细的纯文本可拖选）、
 # `gpui_kit::assets::IconName`（全量 Lucide 枚举，`gpui::component::IconName` 只是子集）。

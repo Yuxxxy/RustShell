@@ -11,8 +11,10 @@ publish = false
 
 # 文档示例（doctest）不参与编译 —— 文档正文照旧保留，只是不再编译那 23 个例子。
 #
-# 为什么（2026-11-16 升 gpui-kit 0.9.1 实测）：这些例子派生自上游 gpui-terminal，
-# 而 gpui-kit 门面把 **gpui-pre（默认后端，非可选依赖）** 也拉进了本 crate 的依赖图。
+# 为什么（2026-11-16 升 gpui-kit 0.9.1 实测，2026-12-21 升 1.1.0 仍适用）：
+# 这些例子派生自上游 gpui-terminal，而 gpui-kit 门面默认 features 仍把 **gpui-pre
+# 这条后端**（1.0 起该 feature 选择官方 `gpui 0.3.0` + `gpui_platform 0.3.0`）拉进
+# 本 crate 的依赖图（与 gpui-fast 并存，见根 Cargo.toml）。
 # doctest 编译时要加载这条链上的全部元数据，Windows 上稳定撞：
 #   error[E0462]: found staticlib `windows_interface` instead of rlib or dylib
 #   error[E0460]: found possibly newer version of crate `accesskit_windows` / `rustix` / …
@@ -23,7 +25,7 @@ publish = false
 doctest = false
 
 [dependencies]
-# GPUI 门面（gpui-kit 0.9.1）。源码仍写 `use gpui::..`：crate 根有
+# GPUI 门面（gpui-kit 1.1.0）。源码仍写 `use gpui::..`：crate 根有
 # `extern crate gpui_kit as gpui;`（derive 宏展开的路径是字面量 `gpui::`）。
 gpui-kit = { workspace = true }
 alacritty_terminal = { workspace = true }

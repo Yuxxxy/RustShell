@@ -476,10 +476,23 @@ pub fn pixels_to_scroll_lines(pixel_delta: Pixels, cell_height: Pixels) -> i32 {
     lines.clamp(-10.0, 10.0) as i32
 }
 
+/// 按屏滚动的滚轮增量（Windows `WHEEL_PAGESCROLL`）：一页 = 当前屏幕行数。
+pub fn pages_to_scroll_lines(page_delta: f32, screen_lines: usize) -> i32 {
+    (page_delta * screen_lines.max(1) as f32).round() as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use gpui::{point, px};
+
+    #[test]
+    fn test_pages_scroll_delta_is_one_screen_per_page() {
+        assert_eq!(pages_to_scroll_lines(1.0, 24), 24);
+        assert_eq!(pages_to_scroll_lines(-0.5, 24), -12);
+        assert_eq!(pages_to_scroll_lines(0.25, 16), 4);
+        assert_eq!(pages_to_scroll_lines(1.0, 0), 1);
+    }
 
     #[test]
     fn test_pixel_to_cell() {
