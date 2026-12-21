@@ -430,6 +430,20 @@ fn message_row(me: &Entity<MainView>, ix: usize, cx: &mut App) -> AnyElement {
         Some(px(10.))
     };
 
+    // 2026-12-04 用户反馈「AI 助手在等待回复的时候显示一个空行」：
+    // agent 模式**一发问就建占位行**（`ai_ensure_stream_msg`：工具轨迹要先有落点），
+    // 而首个增量到达之前这条消息什么都还没有 —— 原来照样画一只带描边的空气泡，
+    // 看上去就是提问下面凭空多出一条空行。判据统一成「这条消息此刻有没有可见内容」：
+    // 正文 / 思考 / 轨迹 / 命令卡片四样全空 ⇒ 不画气泡，改画一行「思考中…」指示。
+    let has_body = !body.trim().is_empty();
+    let waiting = streaming
+        && !has_body
+        && msg.reasoning.is_empty()
+        && msg.trace.is_empty()
+        && msg.commands.is_empty();
+    // 气泡里至少得有一个孩子（正文或轨迹）才值得画 —— 空壳气泡就是那条空行。
+    let has_bubble_child = has_body || !msg.trace.is_empty();
+
     // 流式在途：末尾打字机光标
     let mut bubble_text = body;
     if streaming && !bubble_text.is_empty() {
@@ -444,8 +458,10 @@ fn message_row(me: &Entity<MainView>, ix: usize, cx: &mut App) -> AnyElement {
     let mut bubble_content = BubbleContent::new()
         .text_size(px(BODY_TEXT))
         .border_1()
-        .border_color(bubble_border)
-        .child(
+        .border_color(bubble_border);
+    // 正文为空时**不挂** `TextView`：空文本仍会占一行高度，气泡就成了一条空行。
+    if has_body {
+        bubble_content = bubble_content.child(
             // 正文按 **Markdown** 渲染（2026-09-20 反馈「消息支持 md 格式」），并允许
             // 鼠标**选中**（反馈「也可以选中」）。两件事都由官方 `TextView` 一并提供：
             // 它自己解析 md、自己管选区，不需要在应用侧维护「渲染成什么元素」。
@@ -466,6 +482,7 @@ fn message_row(me: &Entity<MainView>, ix: usize, cx: &mut App) -> AnyElement {
             .text_size(px(BODY_TEXT))
             .w_full(),
         );
+    }
     // agent 工具轨迹块（v1.1 §3.9）：**在气泡内**、正文之下 —— 它属于这条回复，
     // 而不是一条独立的消息。行数变化会一起改这一行的高度，上面/下面都已
     // 成对 `remeasure`（调用点在 `ai_actions::ai_drain_agent`）。
@@ -478,13 +495,21 @@ fn message_row(me: &Entity<MainView>, ix: usize, cx: &mut App) -> AnyElement {
             .py(px(6.))
             .rounded(cx.theme().radius_lg);
     }
-    content = content.bubble(Bubble::new().with_variant(variant).content(bubble_content));
+    if has_bubble_child {
+        content = content.bubble(Bubble::new().with_variant(variant).content(bubble_content));
+    }
+    // 还在等第一个增量：给一行「转圈 + 思考中…」，别让占位行空着。
+    if waiting {
+        content = content.child(waiting_indicator(msg_id, cx));
+    }
 
     let mut message = Message::new()
         .alignment(alignment)
         .text_size(px(BODY_TEXT))
         .content(content);
-    if let Some(footer) = message_footer(&msg, cx) {
+    // 等待态已经有一行「思考中…」指示了，页脚再挂一个「正在生成…」就是同一件事
+    // 说两遍（且两行小字叠在一条空行下面）。
+    if let Some(footer) = message_footer(&msg, cx).filter(|_| !waiting) {
         message = message.footer(footer);
     }
 
@@ -538,18 +563,23 @@ fn message_row(me: &Entity<MainView>, ix: usize, cx: &mut App) -> AnyElement {
     // 复制的是**这条消息的正文**（`copy_click` = 上面那个 `body`，保留 `**` 这类
     // Markdown 标记），与右键菜单里那条「复制」同源 —— 两处都是 `message_body`
     // 的输出，不会再分叉。用户消息因此只给出自己问的那句，不带注入的终端上下文。
-    row = row.child(
-        h_flex().w_full().justify_end().child(
-            Button::new(SharedString::from(format!("ai-copy-{msg_id}")))
-                .ghost()
-                .xsmall()
-                .icon(IconName::Copy)
-                .tooltip(rustshell_core::i18n::t("复制消息"))
-                .on_click(move |_e, _w, cx| {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_click.clone()));
-                }),
-        ),
-    );
+    //
+    // 正文为空（占位行还在等第一个增量）时**不挂**这枚图标：剪贴板里会是空串，
+    // 而一个点了没结果的按钮比没有按钮更糟；顺带去掉等待态那一行多余的高度。
+    if has_body {
+        row = row.child(
+            h_flex().w_full().justify_end().child(
+                Button::new(SharedString::from(format!("ai-copy-{msg_id}")))
+                    .ghost()
+                    .xsmall()
+                    .icon(IconName::Copy)
+                    .tooltip(rustshell_core::i18n::t("复制消息"))
+                    .on_click(move |_e, _w, cx| {
+                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy_click.clone()));
+                    }),
+            ),
+        );
+    }
 
     // 失败态：气泡下方一条错误提示（官方`Alert`）+「重试」。
     // `Alert` 没有任意子节点槽，所以重试按钮落在提示条下面，不再与原因挤同一行。
@@ -864,6 +894,28 @@ fn render_confirm_card(
                         }),
                 ),
         )
+        .into_any_element()
+}
+
+/// 等待回复的占位指示（2026-12-04 用户反馈「AI 助手在等待回复的时候显示一个空行」）。
+///
+/// 占位行在首个增量到达前是**空的**，此前照样画空气泡 + 复制图标 + 「正在生成…」，
+/// 看上去就是提问下面多出一条空行。现在这条消息在「什么都还没有」时只画这一行：
+/// 转圈 + 「思考中…」，与消息区底部的等待提示同一个词条（`status_row`）。
+///
+/// `debug_selector` 给端到端用例量几何用 —— 「等待态有没有真的画出来」只能靠量。
+fn waiting_indicator(msg_id: u64, cx: &App) -> AnyElement {
+    let t = crate::theme::current(cx);
+    h_flex()
+        .debug_selector(move || format!("ai-msg-waiting-{msg_id}"))
+        .items_center()
+        .gap_1()
+        .px_3()
+        .py_1()
+        .text_size(px(11.))
+        .text_color(hex(t.fg_muted))
+        .child(Spinner::new().xsmall().color(hex(t.fg_muted)))
+        .child(SharedString::from(rustshell_core::i18n::t("思考中…")))
         .into_any_element()
 }
 
@@ -2014,6 +2066,112 @@ mod tests {
             row.contains("let copy_menu = body.clone();")
                 && row.contains("let copy_click = body.clone();"),
             "复制按钮与右键菜单必须共用 `body` 的拷贝。"
+        );
+    }
+
+    // ---------- 等待态不画空行（2026-12-04） ----------
+
+    /// 回归（2026-12-04 用户反馈「AI 助手在等待回复的时候显示一个空行」）：
+    /// 占位行在首个增量到达前**什么都还没有**，那时不能再画一只空气泡 / 一枚复制图标。
+    ///
+    /// 护栏只钉标识符（rustfmt 改折行会让整行锚点失配，见项目约定）。
+    #[test]
+    fn waiting_placeholder_does_not_paint_an_empty_bubble() {
+        let code = production_source();
+        let at = code.find("fn message_row(").expect("找不到 `message_row`");
+        let end = code[at..]
+            .find("fn trace_color(")
+            .expect("找不到 `message_row` 之后的结构锚点");
+        let row = &code[at..at + end];
+
+        for needle in [
+            "let has_body =",
+            "let waiting = streaming",
+            "let has_bubble_child =",
+            "if has_bubble_child {",
+            "waiting_indicator(",
+        ] {
+            assert!(
+                row.contains(needle),
+                "等待态的判据缺了 `{needle}`：\n\
+                 占位行（agent 模式一发问就建）此前会照样画一只带描边的空气泡，\n\
+                 用户看到的就是提问下面凭空多出的一条空行。"
+            );
+        }
+    }
+
+    /// 端到端：等待态**真的**只画一行「思考中…」指示，正文一到指示就消失。
+    ///
+    /// 几何断言而不是只查源码 —— 「空气泡」在源码里怎么写都能编译，只有量出来的
+    /// 高度能证明那条空行不在了（`debug_bounds` 走 `waiting_indicator` 上的
+    /// `debug_selector`）。
+    #[gpui::test]
+    fn waiting_placeholder_renders_an_indicator_until_the_first_delta(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use gpui::AppContext as _;
+        use rustshell_core::ai::ChatMessage;
+
+        cx.update(|cx| {
+            gpui_kit::component::init(cx);
+            crate::theme::apply_theme_mode(cx, rustshell_core::theme::ThemeMode::Dark);
+        });
+        let slot: Rc<RefCell<Option<Entity<MainView>>>> = Rc::new(RefCell::new(None));
+        let (_, vcx) = {
+            let slot = slot.clone();
+            cx.add_window_view(move |window, cx| {
+                let main = cx.new(|cx| MainView::new(window, cx));
+                *slot.borrow_mut() = Some(main.clone());
+                let shell = cx.new(|_| crate::main_view::AppShell::new(main));
+                gpui_kit::component::Root::new(shell, window, cx)
+            })
+        };
+        vcx.run_until_parked();
+        let main = slot.borrow().clone().expect("MainView 未创建");
+
+        // 态 1：agent 模式刚发问 —— 占位行已建、内容全空
+        main.update_in(&mut vcx.clone(), |m, window, cx| {
+            m.ai_ui.ai_cfg.base_url = "https://api.deepseek.com/v1".into();
+            m.ai_ui.ai_cfg.model = "deepseek-flash".into();
+            m.ai_ui.ai_cfg.api_key_cipher = Some("cipher".into());
+            m.ai_passthrough("", window, cx);
+            m.ai_msgs_mut().push(ChatMessage::assistant_streaming(1));
+            m.ai_ui.ai_stream_open = true;
+            m.ai_ui.ai_busy = true;
+            m.ai_ui.ai_scroller.update(cx, |s, cx| s.reset(1, cx));
+            cx.notify();
+        });
+        vcx.run_until_parked();
+
+        let waiting = vcx
+            .debug_bounds("ai-msg-waiting-1")
+            .expect("等待态没有画出「思考中…」指示 —— 占位行又是一条空行");
+        let waiting_h = f32::from(waiting.size.height);
+        assert!(
+            waiting_h > 0.,
+            "等待指示高度为 0（转圈与文字被 flex 挤没了？）"
+        );
+        // 一行小字（11px 字号 × 1.618 行高 ≈ 18px）+ 上下内边距 8px ≈ 26px。
+        // 旧形态是「空气泡 + 复制图标 + 「正在生成…」页脚」，实测远高于一行。
+        assert!(
+            waiting_h < 40.,
+            "等待态那一行高 {waiting_h}px —— 超过一行小字，说明空气泡/复制图标/页脚又回来了"
+        );
+
+        // 态 2：第一个增量到达 —— 指示必须消失，正文气泡接上
+        main.update_in(&mut vcx.clone(), |m, _w, cx| {
+            if let Some(last) = m.ai_msgs_mut().last_mut() {
+                last.content = "磁盘已写满，建议清理日志。".into();
+            }
+            m.ai_ui
+                .ai_scroller
+                .update(cx, |s, cx| s.remeasure_items(0..1, cx));
+            cx.notify();
+        });
+        vcx.run_until_parked();
+        assert!(
+            vcx.debug_bounds("ai-msg-waiting-1").is_none(),
+            "正文已经到货，「思考中…」指示却还挂着"
         );
     }
 
